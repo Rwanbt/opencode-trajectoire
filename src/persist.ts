@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { Trace } from "./trajectory.js";
+import type { FullDetail, Trace } from "./trajectory.js";
 
 /** One JSON file per session, so a restart keeps the trajectories already seen. */
 export function traceDirectory(env = process.env): string {
@@ -54,6 +54,56 @@ export function debouncedWriter(dir: string, delayMs = 1500) {
   return {
     schedule(trace: Trace) {
       pending.set(trace.sessionId, trace);
+      timer ??= setTimeout(flush, delayMs);
+    },
+    flush() {
+      if (timer) clearTimeout(timer);
+      flush();
+    },
+  };
+}
+
+/** Full inputs and outputs live in a sidecar file, so the trace itself stays small. */
+export function detailPath(dir: string, sessionId: string) {
+  return join(dir, `${safe(sessionId)}.detail`);
+}
+
+export function writeDetails(dir: string, sessionId: string, details: Map<string, FullDetail>) {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const path = detailPath(dir, sessionId);
+  writeFileSync(`${path}.tmp`, JSON.stringify(Object.fromEntries(details)), { mode: 0o600 });
+  renameSync(`${path}.tmp`, path);
+}
+
+export function readDetails(
+  dir: string,
+  sessionId: string,
+): Record<string, FullDetail> | undefined {
+  try {
+    return JSON.parse(readFileSync(detailPath(dir, sessionId), "utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Batches sidecar writes per session. */
+export function debouncedDetailWriter(dir: string, delayMs = 1500) {
+  const pending = new Map<string, Map<string, FullDetail>>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const flush = () => {
+    timer = undefined;
+    for (const [id, details] of pending) {
+      try {
+        writeDetails(dir, id, details);
+      } catch (error) {
+        console.warn("[opencode-trajectoire] detail write failed", error);
+      }
+    }
+    pending.clear();
+  };
+  return {
+    schedule(sessionId: string, details: Map<string, FullDetail>) {
+      pending.set(sessionId, details);
       timer ??= setTimeout(flush, delayMs);
     },
     flush() {

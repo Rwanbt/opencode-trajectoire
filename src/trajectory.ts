@@ -43,6 +43,8 @@ export type Span = {
   parentSpanId?: string;
   turn: number;
   input?: string;
+  /** The input or output was cut to DETAIL; the full text comes from `detail`. */
+  truncated?: boolean;
   output?: string;
   tokens?: Tokens;
   cost?: number;
@@ -75,6 +77,12 @@ export const MAX_SPANS = 600;
 const PREVIEW = 140;
 /** Inputs and outputs kept for the inspector; long enough to read, bounded on disk. */
 export const DETAIL = 4000;
+/** Full inputs and outputs, kept beside the trace and served on demand. */
+export const FULL = 200_000;
+/** Full details kept per session; older ones fall back to the preview. */
+export const MAX_FULL = 300;
+
+export type FullDetail = { input?: string; output?: string; error?: string };
 
 const FILE_TOOLS = new Set([
   "read",
@@ -211,8 +219,54 @@ export class TrajectoryStore {
   /** Tool names arrive on input.started or the tool hook, before or after the call event. */
   private toolNames = new Map<string, string>();
   private openStep = new Map<string, string>();
+  readonly full = new Map<string, Map<string, FullDetail>>();
 
-  constructor(private readonly onChange?: (trace: Trace) => void) {}
+  constructor(
+    private readonly onChange?: (trace: Trace) => void,
+    private readonly onFull?: (sessionId: string, details: Map<string, FullDetail>) => void,
+  ) {}
+
+  /** The bounded preview for the trace; the full text is kept aside when it is longer. */
+  private capture(sessionId: string, spanId: string, field: keyof FullDetail, value: unknown) {
+    const full = detail(value, FULL);
+    if (full === undefined || full.length <= DETAIL) return full;
+    const map = this.full.get(sessionId) ?? new Map<string, FullDetail>();
+    this.full.set(sessionId, map);
+    map.set(spanId, { ...map.get(spanId), [field]: full });
+    while (map.size > MAX_FULL) map.delete(map.keys().next().value as string);
+    this.onFull?.(sessionId, map);
+    return `${full.slice(0, DETAIL - 1)}…`;
+  }
+
+  private captureInto(
+    sessionId: string,
+    span: Span | undefined,
+    field: "input" | "output",
+    value: unknown,
+  ) {
+    if (!span) return;
+    const text = this.capture(sessionId, span.id, field, value);
+    span[field] = text;
+    if (text && text.length >= DETAIL && this.full.get(sessionId)?.get(span.id)?.[field])
+      span.truncated = true;
+  }
+
+  /** Everything recorded for one span, untruncated when the full text was kept. */
+  fullDetail(sessionId: string, spanId: string): FullDetail | null {
+    const span = this.get(sessionId)?.spans.find((x) => x.id === spanId);
+    if (!span) return null;
+    const kept = this.full.get(sessionId)?.get(spanId) ?? {};
+    return {
+      input: kept.input ?? span.input,
+      output: kept.output ?? span.output,
+      error: kept.error ?? span.error,
+    };
+  }
+
+  loadFull(sessionId: string, details: Record<string, FullDetail>) {
+    if (!details || typeof details !== "object") return;
+    this.full.set(sessionId, new Map(Object.entries(details).slice(-MAX_FULL)));
+  }
 
   get(sessionId: string): Trace | undefined {
     return this.traces.get(sessionId);
@@ -307,8 +361,9 @@ export class TrajectoryStore {
     if (fresh && !last.prompt) last.prompt = preview(text, 300);
     else if (!last || last.end !== undefined)
       trace.turns.push({ n: trace.turns.length + 1, start: at, prompt: preview(text, 300) });
+    const userId = `user:${at}:${trace.spans.length}`;
     this.push(trace, {
-      id: `user:${at}:${trace.spans.length}`,
+      id: userId,
       kind: "user",
       name: "Utilisateur",
       category: "chat",
@@ -316,8 +371,8 @@ export class TrajectoryStore {
       start: at,
       end: at,
       detail: preview(text),
-      input: detail(text),
     });
+    this.captureInto(trace.sessionId, this.find(trace, userId), "input", text);
     trace.updatedAt = at;
     this.onChange?.(trace);
     return trace;
@@ -468,23 +523,31 @@ export class TrajectoryStore {
           status: "running",
           start: at,
           detail: summarizeInput(name, d.input),
-          input: detail(d.input),
           stepId: this.openStep.get(sid),
         });
+        this.captureInto(sid, this.find(trace, id), "input", d.input);
         return true;
       }
       case "session.tool.success": {
         const span = this.find(trace, str(d.id) ?? "");
-        if (span) span.output = detail(d.content);
+        this.captureInto(sid, span, "output", d.content);
         this.close(span, at, "ok");
         this.toolNames.delete(str(d.id) ?? "");
         return true;
       }
       case "session.tool.failed": {
         const span = this.find(trace, str(d.id) ?? "");
-        if (span) span.output = detail(d.content);
+        this.captureInto(sid, span, "output", d.content);
         if (span && span.status !== "error") trace.totals.errors++;
-        this.close(span, at, "error", (d.error as { message?: string } | undefined)?.message);
+        const message = (d.error as { message?: string } | undefined)?.message;
+        this.close(span, at, "error", message);
+        if (span && message && message.length > 240) {
+          const map = this.full.get(sid) ?? new Map<string, FullDetail>();
+          this.full.set(sid, map);
+          map.set(span.id, { ...map.get(span.id), error: detail(message, FULL) });
+          span.truncated = true;
+          this.onFull?.(sid, map);
+        }
         this.toolNames.delete(str(d.id) ?? "");
         return true;
       }
@@ -507,7 +570,7 @@ export class TrajectoryStore {
         );
         if (span) {
           span.detail = preview(d.text);
-          span.output = detail(d.text);
+          this.captureInto(sid, span, "output", d.text);
         }
         this.close(span, at, "ok");
         return true;
@@ -515,9 +578,10 @@ export class TrajectoryStore {
       case "session.text.started":
         this.markFirstToken(trace, at);
         return false;
-      case "session.text.ended":
+      case "session.text.ended": {
+        const textId = `text:${String(d.assistantMessageID)}:${String(d.ordinal ?? at)}`;
         this.push(trace, {
-          id: `text:${String(d.assistantMessageID)}:${String(d.ordinal ?? at)}`,
+          id: textId,
           kind: "text",
           name: "Réponse",
           category: "chat",
@@ -525,10 +589,11 @@ export class TrajectoryStore {
           start: at,
           end: at,
           detail: preview(d.text),
-          output: detail(d.text),
           stepId: this.openStep.get(sid),
         });
+        this.captureInto(sid, this.find(trace, textId), "output", d.text);
         return true;
+      }
       case "session.skill.activated":
         this.push(trace, {
           id: `skill:${String(d.id)}:${at}`,

@@ -3,7 +3,7 @@
  * \`@opencode/*\` stay type-only, so loading this file loads no OpenCode package.
  */
 import type { Rpc } from "@opencode/plugin";
-import type { TraceView } from "./trajectory.js";
+import type { FullDetail, TraceView } from "./trajectory.js";
 
 export const TRAJECTOIRE_RPC_ID = "erwan.opencode-trajectoire";
 
@@ -36,6 +36,9 @@ export type TraceOutput = {
   unchanged?: boolean;
 };
 
+export type DetailInput = { sessionID: string; spanId: string };
+export type DetailOutput = { detail: FullDetail | null };
+
 /** Health of the server plugin, to tell "not loaded" from "loaded but deaf". */
 export type StatsOutput = {
   loadedAt: number;
@@ -55,6 +58,14 @@ export const TrajectoireRpc = {
     stats: {
       input: schema<Record<string, never>>((v) => (isObject(v) ? null : "input must be an object")),
       output: schema<StatsOutput>((v) => (isObject(v) ? null : "output must be an object")),
+    },
+    detail: {
+      input: schema<DetailInput>((v) =>
+        !isObject(v) || typeof v.sessionID !== "string" || typeof v.spanId !== "string"
+          ? "expected sessionID and spanId strings"
+          : null,
+      ),
+      output: schema<DetailOutput>((v) => (isObject(v) ? null : "output must be an object")),
     },
     trace: {
       input: schema<TraceInput>((v) =>

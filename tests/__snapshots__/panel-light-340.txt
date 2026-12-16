@@ -33,64 +33,87 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
       col {key="sec-time" w="full" gap=4}
         row {w="full" h=20 align="center" justify="between" gap=8}
           text "Frise" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted"}
-          row {gap=2}
-            row {key="mode-time" role="button" focusable=true h=18 px=4 align="center" radius=3 hover="surface-hover" hoverTransition=0.18 label="Frise en temps réel, pauses compressées" help="Frise en temps réel, pauses compressées" selected=true onPress}
+          row {gap=2 align="center"}
+            row {key="zoom-out" role="button" focusable=true h=18 minW=18 px=4 align="center" justify="center" radius=3 cursor="default" hoverTransition=0.14 label="Dézoomer (flèche bas)" help="Dézoomer (flèche bas)" selected=false disabled=true}
+              text "−" {size=11 weight="regular" lineHeight=14 color="text-faint" opacity=0.35 noWrap=true}
+            row {w=30 justify="center" shrink=false}
+              text "×1" {size=10 tabular=true color="text-faint" noWrap=true}
+            row {key="zoom-in" role="button" focusable=true h=18 minW=18 px=4 align="center" justify="center" radius=3 cursor="pointer" hover="surface-hover" hoverTransition=0.14 label="Zoomer (flèche haut)" help="Zoomer (flèche haut)" selected=false disabled=false onPress}
+              text "+" {size=11 weight="regular" lineHeight=14 color="text-faint" opacity=0.6 noWrap=true}
+            row {key="zoom-fit" role="button" focusable=true h=18 minW=18 px=4 align="center" justify="center" radius=3 cursor="default" hoverTransition=0.14 label="Voir toute la session (Début)" help="Voir toute la session (Début)" selected=false disabled=true}
+              text "Ajuster" {size=11 weight="regular" lineHeight=14 color="text-faint" opacity=0.35 noWrap=true}
+            box {w=6 shrink=false}
+            row {key="mode-time" role="button" focusable=true h=18 minW=18 px=4 align="center" justify="center" radius=3 cursor="pointer" hover="surface-hover" hoverTransition=0.14 label="Frise en temps réel, pauses compressées" help="Frise en temps réel, pauses compressées" selected=true disabled=false onPress}
               text "Temps" {size=11 weight="medium" lineHeight=14 color="text-muted" opacity=0.92 noWrap=true}
-            row {key="duration-mode" role="button" focusable=true h=18 px=4 align="center" radius=3 hover="surface-hover" hoverTransition=0.18 label="Frise en séquence, une colonne par action" help="Frise en séquence, une colonne par action" selected=false onPress}
+            row {key="duration-mode" role="button" focusable=true h=18 minW=18 px=4 align="center" justify="center" radius=3 cursor="pointer" hover="surface-hover" hoverTransition=0.14 label="Frise en séquence, une colonne par action" help="Frise en séquence, une colonne par action" selected=false disabled=false onPress}
               text "Séquence" {size=11 weight="regular" lineHeight=14 color="text-faint" opacity=0.6 noWrap=true}
-        col {key="frise" w="full" px=10 pt=8 pb=5 gap=4 radius=6 fill="surface-1" border="border-weak" borderWidth=0.5 label="Frise chronologique de la session"}
+        frame {key="frise" w="full" px=10 pt=8 pb=5 gap=4 radius=6 fill="surface-1" border="border-weak" borderWidth=0.5 role="group" focusable=true label="Frise chronologique de la session. Flèches gauche et droite : action précédente ou suivante ; haut et bas : zoom ; Maj + flèches : défiler ; Début : tout voir ; Entrée : détail complet." onKey}
           row {w="full" gap=6 align="center"}
             row {w=44 justify="end" shrink=false}
               text "Tours" {size=10 tabular=true color="text-faint"}
             row {w=242 h=16 gap=0 align="center" shrink=false}
-              row {key="band-1" role="button" focusable=true w=216.25104602510459 h=16 px=4 radius=3 align="center" fill="surface-2" hover="surface-hover" hoverTransition=0.18 label="Isoler le tour 1" help="Le build casse, trouve pourquoi et corrige." selected=false onPress}
+              row {key="band-1" role="button" focusable=true w=216.25104602510459 h=16 px=4 radius=3 align="center" cursor="pointer" fill="surface-2" hover="surface-hover" hoverTransition=0.14 label="Isoler et cadrer le tour 1" help="Le build casse, trouve pourquoi et corrige.\nClic : isoler et cadrer ce tour" selected=false onPress}
                 text "Tour 1" {size=10 tabular=true color="text-muted" noWrap=true truncate=true shrink=true minW=0}
               box {w=6 h=16}
-              row {key="band-2" role="button" focusable=true w=19.748953974895386 h=16 px=4 radius=3 align="center" fill="surface-2" hover="surface-hover" hoverTransition=0.18 label="Isoler le tour 2" help="Merci, corrige les deux erreurs." selected=false onPress}
+              row {key="band-2" role="button" focusable=true w=19.748953974895386 h=16 px=4 radius=3 align="center" cursor="pointer" fill="surface-2" hover="surface-hover" hoverTransition=0.14 label="Isoler et cadrer le tour 2" help="Merci, corrige les deux erreurs.\nClic : isoler et cadrer ce tour" selected=false onPress}
                 text "T2" {size=10 tabular=true color="text-muted" noWrap=true truncate=true shrink=true minW=0}
-          row {w="full" gap=6 align="start"}
-            row {w=44 h=12 align="center" justify="end" shrink=false}
-              text "Entrée" {size=10 tabular=true color="text-faint" noWrap=true}
-            col {w=242 gap=2 pt=3 pb=3 shrink=false}
-              row {w=242 h=6 gap=0}
-                box {key="fr-user:1800000000050:0" role="button" focusable=true w=2 h=6 radius=1 fill="#313130ff" opacity=0.3 hover="surface-hover" label="Demande Le build casse, trouve pourquoi et corrige. · instantané · Réussi" help="Demande Le build casse, trouve pourquoi et corrige. · instantané · Réussi\n+50 ms" onPress}
-                box {w=37.49790794979079 h=6}
-                box {key="fr-perm:p1" role="button" focusable=true w=18.761506276150627 h=6 radius=1 fill="#b7791fff" opacity=0.3 hover="surface-hover" label="Permission pnpm build · once · 950 ms · Réussi" help="Permission pnpm build · once · 950 ms · Réussi\n+2.0 s" onPress}
-                box {w=163.99163179916317 h=6}
-                box {key="fr-user:1800000020000:11" role="button" focusable=true w=2 h=6 radius=1 fill="#313130ff" opacity=0.3 hover="surface-hover" label="Demande Merci, corrige les deux erreurs. · instantané · Réussi" help="Demande Merci, corrige les deux erreurs. · instantané · Réussi\n+20 s" onPress}
-          row {w="full" gap=6 align="start"}
-            row {w=44 h=12 align="center" justify="end" shrink=false}
-              text "Modèle" {size=10 tabular=true color="text-faint" noWrap=true}
-            col {w=242 gap=2 pt=3 pb=3 shrink=false}
-              row {w=242 h=6 gap=0}
-                box {w=2.9623430962343096 h=6}
-                box {key="fr-step:m1:1800000000200" role="button" focusable=true w=138.24267782426776 h=6 radius=1 fill="surface-inverse" opacity=0.92 hover="surface-hover" label="Requête tool-calls · 7.0 s · Réussi" help="Requête tool-calls · 7.0 s · Réussi\n+200 ms · 1er token après 100 ms" onPress}
-                box {w=1.9748953974895471 h=6}
-                row {key="fr-step:m2:1800000007300" role="button" focusable=true w=73.07112970711296 h=6 radius=1 opacity=0.3 hover="surface-hover" label="Requête stop · 3.7 s · Réussi" help="Requête stop · 3.7 s · Réussi\n+7.3 s · 1er token après 100 ms" onPress}
-                  box {w=1.9748953974895394 h=6 radius=1 fill="#704db0ff" opacity=0.4}
-                  box {w=71.09623430962343 h=6 radius=1 fill="#704db0ff"}
-                box {w=7.974895397489547 h=6}
-                row {key="fr-step:m3:1800000020100" role="button" focusable=true w=17.77405857740584 h=6 radius=1 opacity=0.3 hover="surface-hover" label="Requête stop · 900 ms · Réussi" help="Requête stop · 900 ms · Réussi\n+20 s · 1er token après 100 ms" onPress}
-                  box {w=1.9748953974895378 h=6 radius=1 fill="#704db0ff" opacity=0.4}
-                  box {w=15.7991631799163 h=6 radius=1 fill="#704db0ff"}
-          row {w="full" gap=6 align="start"}
-            row {w=44 h=12 align="center" justify="end" shrink=false}
-              text "Outils" {size=10 tabular=true color="text-faint" noWrap=true}
-            col {w=242 gap=2 pt=3 pb=3 shrink=false}
-              row {w=242 h=6 gap=0}
-                box {w=32.58577405857741 h=6}
-                box {key="fr-c1" role="button" focusable=true w=3.94979079497908 h=6 radius=1 fill="#2a879aff" opacity=0.3 hover="surface-hover" label="Outil read · 200 ms · Réussi" help="Outil read · 200 ms · Réussi\n+1.7 s" onPress}
-                box {w=23.698744769874473 h=6}
-                box {key="fr-c2" role="button" focusable=true w=78.9958158995816 h=6 radius=1 fill="surface-inverse" opacity=0.92 hover="surface-hover" label="Outil bash · 4.0 s · Erreur" help="Outil bash · 4.0 s · Erreur\n+3.1 s" onPress}
-                box {w=7.899581589958132 h=6}
-                box {key="fr-c3" role="button" focusable=true w=33.57322175732219 h=6 radius=1 fill="#704db0ff" opacity=0.3 hover="surface-hover" label="Outil task · 1.7 s · Réussi" help="Outil task · 1.7 s · Réussi\n+7.5 s" onPress}
-                box {w=3.949790794979066 h=6}
-                box {key="fr-c4" role="button" focusable=true w=11.849372384937254 h=6 radius=1 fill="#297e90ff" opacity=0.3 hover="surface-hover" label="Outil github_get_issue · 600 ms · Réussi" help="Outil github_get_issue · 600 ms · Réussi\n+9.4 s" onPress}
-                box {w=31.673640167364 h=6}
-                box {key="fr-c5" role="button" focusable=true w=5.924686192468613 h=6 radius=1 fill="#2a879aff" opacity=0.3 hover="surface-hover" label="Outil edit · 300 ms · Réussi" help="Outil edit · 300 ms · Réussi\n+20 s" onPress}
-              row {w=242 h=6 gap=0}
-                box {w=149.10460251046024 h=6}
-                box {key="fr-sub:ses_child" role="button" focusable=true w=29.623430962343093 h=6 radius=1 fill="#704db0ff" opacity=0.3 hover="surface-hover" label="Sous-agent explore · 1.5 s · Réussi" help="Sous-agent explore · 1.5 s · Réussi\n+7.6 s" onPress}
+          frame {key="frise-plot" w="full" dragAxis="x"}
+            col {w="full" gap=0}
+              row {w="full" gap=6 align="start"}
+                row {w=44 h=14 align="center" justify="end" shrink=false}
+                  text "Entrée" {size=10 tabular=true color="text-faint" noWrap=true}
+                col {w=242 gap=0 pt=2 pb=2 shrink=false}
+                  row {w=242 h=10 gap=0 align="center"}
+                    row {key="fr-user:1800000000050:0" role="button" focusable=true w=2 h=10 align="center" cursor="pointer" opacity=0.28 outlineWidth=1 radius=1 label="Demande Le build casse, trouve pourquoi et corrige. · instantané · Réussi" help="Demande Le build casse, trouve pourquoi et corrige. · instantané · Réussi\n+50 ms\nClic : inspecter · Entrée : détail complet" onHover onPress}
+                      box {w=2 h=6 radius=1 fill="#313130ff"}
+                    box {w=37.49790794979079 h=10}
+                    row {key="fr-perm:p1" role="button" focusable=true w=18.761506276150627 h=10 align="center" cursor="pointer" opacity=0.28 outlineWidth=1 radius=1 label="Permission pnpm build · once · 950 ms · Réussi" help="Permission pnpm build · once · 950 ms · Réussi\n+2.0 s\nClic : inspecter · Entrée : détail complet" onHover onPress}
+                      box {w=18.761506276150627 h=6 radius=1 fill="#b7791fff"}
+                    box {w=163.99163179916317 h=10}
+                    row {key="fr-user:1800000020000:11" role="button" focusable=true w=2 h=10 align="center" cursor="pointer" opacity=0.28 outlineWidth=1 radius=1 label="Demande Merci, corrige les deux erreurs. · instantané · Réussi" help="Demande Merci, corrige les deux erreurs. · instantané · Réussi\n+20 s\nClic : inspecter · Entrée : détail complet" onHover onPress}
+                      box {w=2 h=6 radius=1 fill="#313130ff"}
+              row {w="full" gap=6 align="start"}
+                row {w=44 h=14 align="center" justify="end" shrink=false}
+                  text "Modèle" {size=10 tabular=true color="text-faint" noWrap=true}
+                col {w=242 gap=0 pt=2 pb=2 shrink=false}
+                  row {w=242 h=10 gap=0 align="center"}
+                    box {w=2.9623430962343096 h=10}
+                    row {key="fr-step:m1:1800000000200" role="button" focusable=true w=138.24267782426776 h=10 align="center" cursor="pointer" opacity=1 outlineWidth=1 radius=1 label="Requête tool-calls · 7.0 s · Réussi" help="Requête tool-calls · 7.0 s · Réussi\n+200 ms · 1er token après 100 ms\nClic : inspecter · Entrée : détail complet" onHover onPress}
+                      box {w=138.24267782426776 h=6 radius=1 fill="surface-inverse"}
+                    box {w=1.9748953974895471 h=10}
+                    row {key="fr-step:m2:1800000007300" role="button" focusable=true w=73.07112970711296 h=10 align="center" cursor="pointer" opacity=0.28 outlineWidth=1 radius=1 label="Requête stop · 3.7 s · Réussi" help="Requête stop · 3.7 s · Réussi\n+7.3 s · 1er token après 100 ms\nClic : inspecter · Entrée : détail complet" onHover onPress}
+                      row {w=73.07112970711296 h=6}
+                        box {w=1.9748953974895394 h=6 radius=1 fill="#704db0ff" opacity=0.4}
+                        box {w=71.09623430962343 h=6 radius=1 fill="#704db0ff"}
+                    box {w=7.974895397489547 h=10}
+                    row {key="fr-step:m3:1800000020100" role="button" focusable=true w=17.77405857740584 h=10 align="center" cursor="pointer" opacity=0.28 outlineWidth=1 radius=1 label="Requête stop · 900 ms · Réussi" help="Requête stop · 900 ms · Réussi\n+20 s · 1er token après 100 ms\nClic : inspecter · Entrée : détail complet" onHover onPress}
+                      row {w=17.77405857740584 h=6}
+                        box {w=1.9748953974895378 h=6 radius=1 fill="#704db0ff" opacity=0.4}
+                        box {w=15.7991631799163 h=6 radius=1 fill="#704db0ff"}
+              row {w="full" gap=6 align="start"}
+                row {w=44 h=14 align="center" justify="end" shrink=false}
+                  text "Outils" {size=10 tabular=true color="text-faint" noWrap=true}
+                col {w=242 gap=0 pt=2 pb=2 shrink=false}
+                  row {w=242 h=10 gap=0 align="center"}
+                    box {w=32.58577405857741 h=10}
+                    row {key="fr-c1" role="button" focusable=true w=3.94979079497908 h=10 align="center" cursor="pointer" opacity=0.28 outlineWidth=1 radius=1 label="Outil read · 200 ms · Réussi" help="Outil read · 200 ms · Réussi\n+1.7 s\nClic : inspecter · Entrée : détail complet" onHover onPress}
+                      box {w=3.94979079497908 h=6 radius=1 fill="#2a879aff"}
+                    box {w=23.698744769874473 h=10}
+                    row {key="fr-c2" role="button" focusable=true w=78.9958158995816 h=10 align="center" cursor="pointer" opacity=1 outlineWidth=1 radius=1 label="Outil bash · 4.0 s · Erreur" help="Outil bash · 4.0 s · Erreur\n+3.1 s\nClic : inspecter · Entrée : détail complet" onHover onPress}
+                      box {w=78.9958158995816 h=6 radius=1 fill="surface-inverse"}
+                    box {w=7.899581589958132 h=10}
+                    row {key="fr-c3" role="button" focusable=true w=33.57322175732219 h=10 align="center" cursor="pointer" opacity=0.28 outlineWidth=1 radius=1 label="Outil task · 1.7 s · Réussi" help="Outil task · 1.7 s · Réussi\n+7.5 s\nClic : inspecter · Entrée : détail complet" onHover onPress}
+                      box {w=33.57322175732219 h=6 radius=1 fill="#704db0ff"}
+                    box {w=3.949790794979066 h=10}
+                    row {key="fr-c4" role="button" focusable=true w=11.849372384937254 h=10 align="center" cursor="pointer" opacity=0.28 outlineWidth=1 radius=1 label="Outil github_get_issue · 600 ms · Réussi" help="Outil github_get_issue · 600 ms · Réussi\n+9.4 s\nClic : inspecter · Entrée : détail complet" onHover onPress}
+                      box {w=11.849372384937254 h=6 radius=1 fill="#297e90ff"}
+                    box {w=31.673640167364 h=10}
+                    row {key="fr-c5" role="button" focusable=true w=5.924686192468613 h=10 align="center" cursor="pointer" opacity=0.28 outlineWidth=1 radius=1 label="Outil edit · 300 ms · Réussi" help="Outil edit · 300 ms · Réussi\n+20 s\nClic : inspecter · Entrée : détail complet" onHover onPress}
+                      box {w=5.924686192468613 h=6 radius=1 fill="#2a879aff"}
+                  row {w=242 h=10 gap=0 align="center"}
+                    box {w=149.10460251046024 h=10}
+                    row {key="fr-sub:ses_child" role="button" focusable=true w=29.623430962343093 h=10 align="center" cursor="pointer" opacity=0.28 outlineWidth=1 radius=1 label="Sous-agent explore · 1.5 s · Réussi" help="Sous-agent explore · 1.5 s · Réussi\n+7.6 s\nClic : inspecter · Entrée : détail complet" onHover onPress}
+                      box {w=29.623430962343093 h=6 radius=1 fill="#704db0ff"}
           row {w="full" gap=6 align="center"}
             box {w=44 shrink=false}
             row {w=242 justify="between" align="center" shrink=false}
@@ -100,25 +123,25 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
       row {w="full" h=20 align="center" justify="between" gap=8}
         text "Chronologie" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted"}
         row {gap=2}
-          row {key="filter-all" role="button" focusable=true h=18 px=4 align="center" radius=3 hover="surface-hover" hoverTransition=0.18 label="Afficher : Tout" help="Afficher : Tout" selected=true onPress}
+          row {key="filter-all" role="button" focusable=true h=18 minW=18 px=4 align="center" justify="center" radius=3 cursor="pointer" hover="surface-hover" hoverTransition=0.14 label="Afficher : Tout" help="Afficher : Tout" selected=true disabled=false onPress}
             text "Tout" {size=11 weight="medium" lineHeight=14 color="text-muted" opacity=0.92 noWrap=true}
-          row {key="filter-tools" role="button" focusable=true h=18 px=4 align="center" radius=3 hover="surface-hover" hoverTransition=0.18 label="Afficher : Outils" help="Afficher : Outils" selected=false onPress}
+          row {key="filter-tools" role="button" focusable=true h=18 minW=18 px=4 align="center" justify="center" radius=3 cursor="pointer" hover="surface-hover" hoverTransition=0.14 label="Afficher : Outils" help="Afficher : Outils" selected=false disabled=false onPress}
             text "Outils" {size=11 weight="regular" lineHeight=14 color="text-faint" opacity=0.6 noWrap=true}
-          row {key="filter-errors" role="button" focusable=true h=18 px=4 align="center" radius=3 hover="surface-hover" hoverTransition=0.18 label="Afficher : Erreurs" help="Afficher : Erreurs" selected=false onPress}
+          row {key="filter-errors" role="button" focusable=true h=18 minW=18 px=4 align="center" justify="center" radius=3 cursor="pointer" hover="surface-hover" hoverTransition=0.14 label="Afficher : Erreurs" help="Afficher : Erreurs" selected=false disabled=false onPress}
             text "Erreurs" {size=11 weight="regular" lineHeight=14 color="text-faint" opacity=0.6 noWrap=true}
-          row {key="filter-agents" role="button" focusable=true h=18 px=4 align="center" radius=3 hover="surface-hover" hoverTransition=0.18 label="Afficher : Sous-agents" help="Afficher : Sous-agents" selected=false onPress}
+          row {key="filter-agents" role="button" focusable=true h=18 minW=18 px=4 align="center" justify="center" radius=3 cursor="pointer" hover="surface-hover" hoverTransition=0.14 label="Afficher : Sous-agents" help="Afficher : Sous-agents" selected=false disabled=false onPress}
             text "Sous-agents" {size=11 weight="regular" lineHeight=14 color="text-faint" opacity=0.6 noWrap=true}
-          row {key="fold-turns" role="button" focusable=true h=18 px=4 align="center" radius=3 hover="surface-hover" hoverTransition=0.18 label="Replier ou déplier tous les tours" help="Replier ou déplier tous les tours" selected=false onPress}
+          row {key="fold-turns" role="button" focusable=true h=18 minW=18 px=4 align="center" justify="center" radius=3 cursor="pointer" hover="surface-hover" hoverTransition=0.14 label="Replier ou déplier tous les tours" help="Replier ou déplier tous les tours" selected=false disabled=false onPress}
             text "Replier" {size=11 weight="regular" lineHeight=14 color="text-faint" opacity=0.6 noWrap=true}
       col {key="sec-turn-1" w="full" gap=4}
-        row {key="turn-1" role="button" focusable=true w="full" h=20 gap=6 align="center" radius=3 hover="surface-hover" hoverTransition=0.18 label="Tour 1, 9 actions, 1 erreur, déplié" help="Le build casse, trouve pourquoi et corrige." onPress}
+        row {key="turn-1" role="button" focusable=true w="full" h=20 gap=6 align="center" radius=3 cursor="pointer" hover="surface-hover" hoverTransition=0.18 label="Tour 1, 9 actions, 1 erreur, déplié" help="Le build casse, trouve pourquoi et corrige." onPress}
           icon "chevron-down" {size=12 color="icon-weak"}
           text "Tour 1" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" noWrap=true}
           text "Le build casse, trouve pourquoi et corrige." {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-faint" truncate=true shrink=true minW=0 grow=1}
           text "1 erreur" {size=11 weight="regular" lineHeight=14 tracking=0.02 color="status-danger" noWrap=true}
           text "9 actions · 11 s" {size=11 weight="regular" lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
         col {w="full" radius=6 fill="bg-base" border="border-base" borderWidth=0.5 pad=0.5}
-          frame {key="rec-user:1800000000050:0" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" hoverTransition=0.18 selected=false label="Demande Le build casse, trouve pourquoi et corrige., Réussi" help="Demande · Réussi — cliquer pour inspecter" onPress}
+          frame {key="rec-user:1800000000050:0" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" cursor="pointer" onHover hoverTransition=0.18 selected=false label="Demande Le build casse, trouve pourquoi et corrige., Réussi" help="Demande · Réussi — clic : inspecter · Entrée : détail complet" onKey onPress}
             row {pl=12 pr=12 gap=8 align="center"}
               icon "comment" {size=13 color="#313130ff" opacity=0.54}
               text "Le build casse, trouve pourquoi et corrige." {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" opacity=0.54 truncate=true shrink=true minW=0 grow=1}
@@ -133,7 +156,7 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
             row {w=52 justify="end" align="center" shrink=false}
               text "7.0 s" {size=11 weight="regular" lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
             box {w=36 shrink=false}
-          frame {key="rec-think:m1:0" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" hoverTransition=0.18 selected=false label="Réflexion Lire la config puis lancer le build, Réussi, 1.2 s" help="Réflexion · Réussi — cliquer pour inspecter" onPress}
+          frame {key="rec-think:m1:0" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" cursor="pointer" onHover hoverTransition=0.18 selected=false label="Réflexion Lire la config puis lancer le build, Réussi, 1.2 s" help="Réflexion · Réussi — clic : inspecter · Entrée : détail complet" onKey onPress}
             box {h=0.5 fill="border-weak"}
             row {pl=12 pr=12 gap=8 align="center"}
               icon "brain" {size=13 color="#6f4d1bff" opacity=0.54}
@@ -142,7 +165,7 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
                 text "1.2 s" {size=13 weight="medium" lineHeight=16 tracking=-0.04 tabular=true color="text-chrome" opacity=0.54 noWrap=true}
               row {w=36 justify="end" align="center" shrink=false}
                 text "11%" {size=11 weight="regular" lineHeight=14 tracking=0.02 tabular=true color="text-faint" opacity=0.54 noWrap=true}
-          frame {key="rec-c1" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" hoverTransition=0.18 selected=false label="Outil read, /repo/tsconfig.json, Réussi, 200 ms" help="Outil · Réussi — cliquer pour inspecter" onPress}
+          frame {key="rec-c1" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" cursor="pointer" onHover hoverTransition=0.18 selected=false label="Outil read, /repo/tsconfig.json, Réussi, 200 ms" help="Outil · Réussi — clic : inspecter · Entrée : détail complet" onKey onPress}
             box {h=0.5 fill="border-weak"}
             row {pl=12 pr=12 gap=8 align="center"}
               icon "file-document" {size=13 color="#225a66ff" opacity=0.54}
@@ -152,7 +175,7 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
                 text "200 ms" {size=13 weight="medium" lineHeight=16 tracking=-0.04 tabular=true color="text-chrome" opacity=0.54 noWrap=true}
               row {w=36 justify="end" align="center" shrink=false}
                 text "1.8%" {size=11 weight="regular" lineHeight=14 tracking=0.02 tabular=true color="text-faint" opacity=0.54 noWrap=true}
-          frame {key="rec-perm:p1" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" hoverTransition=0.18 selected=false label="Permission pnpm build · once, Réussi, 950 ms" help="Permission · Réussi — cliquer pour inspecter" onPress}
+          frame {key="rec-perm:p1" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" cursor="pointer" onHover hoverTransition=0.18 selected=false label="Permission pnpm build · once, Réussi, 950 ms" help="Permission · Réussi — clic : inspecter · Entrée : détail complet" onKey onPress}
             box {h=0.5 fill="border-weak"}
             row {pl=12 pr=12 gap=8 align="center"}
               icon "lock" {size=13 color="#b4771fff" opacity=0.54}
@@ -161,7 +184,7 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
                 text "950 ms" {size=13 weight="medium" lineHeight=16 tracking=-0.04 tabular=true color="text-chrome" opacity=0.54 noWrap=true}
               row {w=36 justify="end" align="center" shrink=false}
                 text "8.6%" {size=11 weight="regular" lineHeight=14 tracking=0.02 tabular=true color="text-faint" opacity=0.54 noWrap=true}
-          frame {key="rec-c2" role="button" focusable=true w="full" h=28 fill="surface-1" hover="surface-hover" press="surface-press" hoverTransition=0.18 selected=true label="Outil bash, pnpm build, Erreur, 4.0 s" help="Outil · Erreur — cliquer pour inspecter" onPress}
+          frame {key="rec-c2" role="button" focusable=true w="full" h=28 fill="surface-1" hover="surface-hover" press="surface-press" cursor="pointer" onHover hoverTransition=0.18 selected=true label="Outil bash, pnpm build, Erreur, 4.0 s" help="Outil · Erreur — clic : inspecter · Entrée : détail complet" onKey onPress}
             box {h=0.5 fill="border-weak"}
             row {pl=12 pr=12 gap=8 align="center"}
               icon "console" {size=13 color="status-danger" opacity=1}
@@ -174,11 +197,13 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
           col {key="inspector" w="full" pl=33 pr=12 pt=6 pb=10 gap=8 fill="surface-1" label="Inspecteur : bash"}
             row {w="full" align="center" gap=4}
               text "Outil · 5 / 11" {size=11 weight="regular" lineHeight=14 tracking=0.02 tabular=true color="text-faint" grow=1}
-              row {key="insp-prev" role="button" focusable=true h=22 px=6 radius=3 align="center" hover="surface-hover" hoverTransition=0.14 disabled=false label="Enregistrement précédent" onPress}
+              row {key="insp-prev" role="button" focusable=true h=22 px=6 radius=3 align="center" hover="surface-hover" hoverTransition=0.14 cursor="pointer" disabled=false label="Enregistrement précédent" onPress}
                 text "Précédent" {size=11 weight="regular" lineHeight=14 tracking=0.02 color="text-muted" opacity=1 noWrap=true}
-              row {key="insp-next" role="button" focusable=true h=22 px=6 radius=3 align="center" hover="surface-hover" hoverTransition=0.14 disabled=false label="Enregistrement suivant" onPress}
+              row {key="insp-next" role="button" focusable=true h=22 px=6 radius=3 align="center" hover="surface-hover" hoverTransition=0.14 cursor="pointer" disabled=false label="Enregistrement suivant" onPress}
                 text "Suivant" {size=11 weight="regular" lineHeight=14 tracking=0.02 color="text-muted" opacity=1 noWrap=true}
-              row {key="insp-close" role="button" focusable=true h=22 px=6 radius=3 align="center" hover="surface-hover" hoverTransition=0.14 disabled=false label="Fermer l’inspecteur" onPress}
+              row {key="insp-open" role="button" focusable=true h=22 px=6 radius=3 align="center" hover="surface-hover" hoverTransition=0.14 cursor="pointer" disabled=false label="Ouvrir le détail complet (Entrée)" onPress}
+                text "Détail complet" {size=11 weight="regular" lineHeight=14 tracking=0.02 color="text-muted" opacity=1 noWrap=true}
+              row {key="insp-close" role="button" focusable=true h=22 px=6 radius=3 align="center" hover="surface-hover" hoverTransition=0.14 cursor="pointer" disabled=false label="Fermer l’inspecteur" onPress}
                 text "Fermer" {size=11 weight="regular" lineHeight=14 tracking=0.02 color="text-muted" opacity=1 noWrap=true}
             col {w="full" gap=3}
               row {w="full" gap=8 align="start"}
@@ -214,7 +239,7 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
             row {w=52 justify="end" align="center" shrink=false}
               text "3.7 s" {size=11 weight="regular" lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
             box {w=36 shrink=false}
-          frame {key="rec-c3" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" hoverTransition=0.18 selected=false label="Outil task, Explorer les erreurs, Réussi, 1.7 s" help="Outil · Réussi — cliquer pour inspecter" onPress}
+          frame {key="rec-c3" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" cursor="pointer" onHover hoverTransition=0.18 selected=false label="Outil task, Explorer les erreurs, Réussi, 1.7 s" help="Outil · Réussi — clic : inspecter · Entrée : détail complet" onKey onPress}
             box {h=0.5 fill="border-weak"}
             row {pl=12 pr=12 gap=8 align="center"}
               icon "branch-out" {size=13 color="#5d4190ff" opacity=0.54}
@@ -224,7 +249,7 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
                 text "1.7 s" {size=13 weight="medium" lineHeight=16 tracking=-0.04 tabular=true color="text-chrome" opacity=0.54 noWrap=true}
               row {w=36 justify="end" align="center" shrink=false}
                 text "15%" {size=11 weight="regular" lineHeight=14 tracking=0.02 tabular=true color="text-faint" opacity=0.54 noWrap=true}
-          frame {key="rec-sub:ses_child" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" hoverTransition=0.18 selected=false label="Sous-agent explore, Explorer les erreurs, Réussi, 1.5 s" help="Déplier les actions du sous-agent" onPress}
+          frame {key="rec-sub:ses_child" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" cursor="pointer" onHover hoverTransition=0.18 selected=false label="Sous-agent explore, Explorer les erreurs, Réussi, 1.5 s" help="Déplier les actions du sous-agent" onKey onPress}
             box {h=0.5 fill="border-weak"}
             row {pl=28 pr=12 gap=8 align="center"}
               icon "chevron-right" {size=13 color="icon-weak" opacity=0.54}
@@ -235,7 +260,7 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
                 text "1.5 s" {size=13 weight="medium" lineHeight=16 tracking=-0.04 tabular=true color="text-chrome" opacity=0.54 noWrap=true}
               row {w=36 justify="end" align="center" shrink=false}
                 text "14%" {size=11 weight="regular" lineHeight=14 tracking=0.02 tabular=true color="text-faint" opacity=0.54 noWrap=true}
-          frame {key="rec-c4" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" hoverTransition=0.18 selected=false label="Outil github_get_issue, build, Réussi, 600 ms" help="Outil · Réussi — cliquer pour inspecter" onPress}
+          frame {key="rec-c4" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" cursor="pointer" onHover hoverTransition=0.18 selected=false label="Outil github_get_issue, build, Réussi, 600 ms" help="Outil · Réussi — clic : inspecter · Entrée : détail complet" onKey onPress}
             box {h=0.5 fill="border-weak"}
             row {pl=12 pr=12 gap=8 align="center"}
               icon "mcp" {size=13 color="#225965ff" opacity=0.54}
@@ -245,7 +270,7 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
                 text "600 ms" {size=13 weight="medium" lineHeight=16 tracking=-0.04 tabular=true color="text-chrome" opacity=0.54 noWrap=true}
               row {w=36 justify="end" align="center" shrink=false}
                 text "5.4%" {size=11 weight="regular" lineHeight=14 tracking=0.02 tabular=true color="text-faint" opacity=0.54 noWrap=true}
-          frame {key="rec-text:m2:0" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" hoverTransition=0.18 selected=false label="Réponse Le build échoue sur deux erreurs de type., Réussi" help="Réponse · Réussi — cliquer pour inspecter" onPress}
+          frame {key="rec-text:m2:0" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" cursor="pointer" onHover hoverTransition=0.18 selected=false label="Réponse Le build échoue sur deux erreurs de type., Réussi" help="Réponse · Réussi — clic : inspecter · Entrée : détail complet" onKey onPress}
             box {h=0.5 fill="border-weak"}
             row {pl=12 pr=12 gap=8 align="center"}
               icon "speech-bubble" {size=13 color="#313130ff" opacity=0.54}
@@ -255,13 +280,13 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
               row {w=36 justify="end" align="center" shrink=false}
                 text "" {size=11 weight="regular" lineHeight=14 tracking=0.02 tabular=true color="text-faint" opacity=0.54 noWrap=true}
       col {key="sec-turn-2" w="full" gap=4}
-        row {key="turn-2" role="button" focusable=true w="full" h=20 gap=6 align="center" radius=3 hover="surface-hover" hoverTransition=0.18 label="Tour 2, 2 actions, déplié" help="Merci, corrige les deux erreurs." onPress}
+        row {key="turn-2" role="button" focusable=true w="full" h=20 gap=6 align="center" radius=3 cursor="pointer" hover="surface-hover" hoverTransition=0.18 label="Tour 2, 2 actions, déplié" help="Merci, corrige les deux erreurs." onPress}
           icon "chevron-down" {size=12 color="icon-weak"}
           text "Tour 2" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" noWrap=true}
           text "Merci, corrige les deux erreurs." {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-faint" truncate=true shrink=true minW=0 grow=1}
           text "2 actions · 1.1 s" {size=11 weight="regular" lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
         col {w="full" radius=6 fill="bg-base" border="border-base" borderWidth=0.5 pad=0.5}
-          frame {key="rec-user:1800000020000:11" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" hoverTransition=0.18 selected=false label="Demande Merci, corrige les deux erreurs., Réussi" help="Demande · Réussi — cliquer pour inspecter" onPress}
+          frame {key="rec-user:1800000020000:11" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" cursor="pointer" onHover hoverTransition=0.18 selected=false label="Demande Merci, corrige les deux erreurs., Réussi" help="Demande · Réussi — clic : inspecter · Entrée : détail complet" onKey onPress}
             row {pl=12 pr=12 gap=8 align="center"}
               icon "comment" {size=13 color="#313130ff" opacity=0.54}
               text "Merci, corrige les deux erreurs." {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" opacity=0.54 truncate=true shrink=true minW=0 grow=1}
@@ -276,7 +301,7 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
             row {w=52 justify="end" align="center" shrink=false}
               text "900 ms" {size=11 weight="regular" lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
             box {w=36 shrink=false}
-          frame {key="rec-c5" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" hoverTransition=0.18 selected=false label="Outil edit, /repo/src/a.ts, Réussi, 300 ms" help="Outil · Réussi — cliquer pour inspecter" onPress}
+          frame {key="rec-c5" role="button" focusable=true w="full" h=28 hover="surface-hover" press="surface-press" cursor="pointer" onHover hoverTransition=0.18 selected=false label="Outil edit, /repo/src/a.ts, Réussi, 300 ms" help="Outil · Réussi — clic : inspecter · Entrée : détail complet" onKey onPress}
             box {h=0.5 fill="border-weak"}
             row {pl=12 pr=12 gap=8 align="center"}
               icon "file-document" {size=13 color="#225a66ff" opacity=0.54}

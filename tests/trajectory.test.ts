@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { categorize, MAX_SPANS, preview, TrajectoryStore, view } from "../src/trajectory.js";
+import {
+  categorize,
+  DETAIL,
+  FULL,
+  MAX_SPANS,
+  preview,
+  TrajectoryStore,
+  view,
+} from "../src/trajectory.js";
 
 const ev = (type: string, created: number, data: Record<string, unknown>) => ({
   type,
@@ -193,5 +201,53 @@ describe("helpers", () => {
   });
   it("keeps previews short and on one line", () => {
     expect(preview("a\n b".repeat(100), 20)).toHaveLength(20);
+  });
+});
+
+describe("full detail", () => {
+  it("keeps a bounded preview in the trace and the full text aside", () => {
+    const kept: string[] = [];
+    const store = new TrajectoryStore(undefined, (id) => kept.push(id));
+    const long = "x".repeat(DETAIL * 3);
+    store.apply(ev("session.created", 0, { sessionID: S, agent: "build" }));
+    store.apply(ev("session.execution.started", 0, { sessionID: S }));
+    store.apply(
+      ev("session.tool.input.started", 1, {
+        sessionID: S,
+        assistantMessageID: "m",
+        id: "c",
+        name: "read",
+      }),
+    );
+    store.apply(
+      ev("session.tool.called", 2, {
+        sessionID: S,
+        assistantMessageID: "m",
+        id: "c",
+        input: { path: "a" },
+      }),
+    );
+    store.apply(
+      ev("session.tool.success", 3, {
+        sessionID: S,
+        assistantMessageID: "m",
+        id: "c",
+        content: [{ type: "text", text: long }],
+      }),
+    );
+    const span = store.get(S)?.spans.find((x) => x.kind === "tool");
+    expect(span?.truncated).toBe(true);
+    expect(span?.output?.length).toBe(DETAIL);
+    expect(store.fullDetail(S, span?.id ?? "")?.output).toBe(long);
+    expect(store.fullDetail(S, "nope")).toBeNull();
+    expect(kept).toEqual([S]);
+  });
+
+  it("bounds the full text too", () => {
+    const store = new TrajectoryStore();
+    store.apply(ev("session.created", 0, { sessionID: S, agent: "build" }));
+    store.prompt(S, "y".repeat(FULL * 2), 1);
+    const span = store.get(S)?.spans[0];
+    expect(store.fullDetail(S, span?.id ?? "")?.input?.length).toBe(FULL);
   });
 });

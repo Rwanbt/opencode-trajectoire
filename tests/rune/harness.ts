@@ -103,6 +103,9 @@ export function mount(options: {
   const deferred: Array<() => Promise<void>> = [];
   const calls: Array<{ method: string; input: unknown }> = [];
   const toggles: unknown[] = [];
+  const copied: string[] = [];
+  let openDialog: { id: string; data?: Record<string, unknown> } | undefined;
+  const dialogs: Record<string, { render: (v: unknown, p: object) => Node | undefined }> = {};
   let clock = options.now;
   let fires = 0;
   const slots: Record<string, { render: (v: unknown, p: object) => Node | undefined }> = {};
@@ -127,7 +130,16 @@ export function mount(options: {
       Get: (id: string) => (id === session.id ? session : undefined),
     },
     Layout: { TogglePanel: (...args: unknown[]) => toggles.push(args) },
-    System: { Now: () => clock },
+    System: { Now: () => clock, CopyText: (text: string) => void copied.push(text) },
+    Dialog: {
+      Open: (id: string, data?: Record<string, unknown>) => {
+        openDialog = { id, data };
+      },
+      Close: () => {
+        openDialog = undefined;
+      },
+      IsOpen: (id: string) => openDialog?.id === id,
+    },
     I18n: { Number: (n: number) => `$${n.toFixed(3)}` },
     Theme: {
       Current: () => ({ id: options.theme ?? "dark" }),
@@ -144,6 +156,9 @@ export function mount(options: {
     },
     AddPanel: (panel: { id: string }) => {
       panels[panel.id] = panel as never;
+    },
+    AddDialog: (spec: { id: string }) => {
+      dialogs[spec.id] = spec as never;
     },
   };
   const task = {
@@ -172,6 +187,13 @@ export function mount(options: {
   return {
     calls,
     toggles,
+    copied,
+    get openDialog() {
+      return openDialog;
+    },
+    /** Renders the open dialog, as Rune would. */
+    dialog: () =>
+      openDialog ? dialogs[openDialog.id].render(null, { data: openDialog.data }) : undefined,
     get fires() {
       return fires;
     },

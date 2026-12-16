@@ -157,6 +157,17 @@ describe("server plugin", () => {
     expect(after.trace).toEqual(before.trace);
   });
 
+  it("serves the full detail of a record, and null for an unknown one", async () => {
+    const { ctx, done, rpc } = fakeContext(scenario());
+    await plugin.setup(ctx as never);
+    await done;
+    const { trace } = await rpc().trace({ sessionID: PARENT });
+    const span = trace?.spans.find((s: { id: string }) => s.id === "c2");
+    const out = await rpc().detail({ sessionID: PARENT, spanId: "c2" });
+    expect(out.detail?.input).toBe(span?.input);
+    expect(await rpc().detail({ sessionID: PARENT, spanId: "nope" })).toEqual({ detail: null });
+  });
+
   it("keeps listening after an event that throws, and reports it in stats", async () => {
     const events = [
       { type: "session.created", created: 1, data: { sessionID: PARENT } },

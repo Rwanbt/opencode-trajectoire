@@ -7,7 +7,15 @@ function server(finished = true) {
   const store = new TrajectoryStore();
   replay(store, scenario({ finished }));
   const version = store.get(PARENT)?.updatedAt ?? 0;
-  return async (_method: string, input: unknown) => {
+  return async (method: string, input: unknown) => {
+    if (method === "detail") {
+      const { sessionID, spanId } = input as { sessionID: string; spanId: string };
+      const detail = store.fullDetail(sessionID, spanId);
+      return {
+        ok: true,
+        json: { output: { detail: detail && { ...detail, output: "ligne 1\nligne 2 complète" } } },
+      };
+    }
     const { sessionID, since } = input as { sessionID: string; since?: number };
     if (since !== undefined && since >= version)
       return {
@@ -187,7 +195,7 @@ describe("Rune trajectory panel", () => {
     );
     const w = (key: string) => byKey(m.panel(), key).props.w as number;
     expect(w("fr-c2") / w("fr-c1")).toBeCloseTo(4_000 / 200, 0);
-    expect(byKey(m.panel(), "fr-c2").props.fill).toBe("status-danger");
+    expect(byKey(m.panel(), "fr-c2").children[0].props.fill).toBe("status-danger");
     expect(byKey(m.panel(), "fr-c2").props.label).toBe("Outil bash · 4.0 s · Erreur");
   });
 
@@ -203,7 +211,7 @@ describe("Rune trajectory panel", () => {
   it("splits a model request into wait and generation, like DeepSeek's TTFT", async () => {
     const step = byKey((await mounted()).panel(), "fr-step:m1:1800000000200");
     expect(step.t).toBe("row");
-    const [wait, gen] = step.children.map((c) => c.props.w as number);
+    const [wait, gen] = step.children[0].children.map((c) => c.props.w as number);
     expect(wait / (wait + gen)).toBeCloseTo(100 / 7_000, 2);
     expect(step.props.help).toContain("1er token après 100 ms");
   });
@@ -212,10 +220,11 @@ describe("Rune trajectory panel", () => {
     const m = await mounted();
     press(byKey(m.panel(), "band-2"));
     expect(ledgerKeys(m.panel())).toEqual(["user:1800000020000:11", "c5"]);
-    expect(byKey(m.panel(), "fr-c1").props.opacity).toBeLessThan(
-      byKey(m.panel(), "fr-c5").props.opacity as number,
-    );
+    // The band also frames its turn: turn 1 leaves the window.
+    expect(findAll(m.panel(), (n) => n.props.key === "fr-c1")).toHaveLength(0);
+    expect(byKey(m.panel(), "fr-c5").props.w as number).toBeGreaterThan(40);
     press(byKey(m.panel(), "band-2"));
+    expect(byKey(m.panel(), "fr-c1")).toBeDefined();
     expect(ledgerKeys(m.panel())).toHaveLength(11);
   });
 
@@ -302,4 +311,127 @@ describe("Rune trajectory panel", () => {
           `__snapshots__/panel-${theme}-${width}.txt`,
         );
       });
+});
+
+describe("Frieze zoom and navigation", () => {
+  const key = (m: Awaited<ReturnType<typeof mounted>>, name: string) =>
+    (byKey(m.panel(), "frise").props.onKey as (e: object) => void)({ keyName: name });
+
+  it("zooms in and out, keeps the window within the session and fits back", async () => {
+    const m = await mounted();
+    expect(byKey(m.panel(), "zoom-out").props.disabled).toBe(true);
+    const before = byKey(m.panel(), "fr-c2").props.w as number;
+    press(byKey(m.panel(), "zoom-in"));
+    press(byKey(m.panel(), "zoom-in"));
+    expect(texts(byKey(m.panel(), "frise"))).toContain("glisser pour défiler");
+    expect(byKey(m.panel(), "frise-overview")).toBeDefined();
+    const zoomed = findAll(m.panel(), (n) => n.props.key === "fr-c2")[0];
+    if (zoomed) expect(zoomed.props.w as number).toBeGreaterThan(before);
+    while (!byKey(m.panel(), "zoom-in").props.disabled) press(byKey(m.panel(), "zoom-in"));
+    expect(byKey(m.panel(), "zoom-in").props.disabled).toBe(true);
+    expect(texts(byKey(m.panel(), "sec-time"))).toContain("×64");
+    press(byKey(m.panel(), "zoom-fit"));
+    expect(byKey(m.panel(), "frise-overview")).toBeUndefined();
+    expect(texts(byKey(m.panel(), "sec-time"))).toContain("×1");
+  });
+
+  it("pans by dragging the plot and the overview, clamped to the session", async () => {
+    const m = await mounted();
+    press(byKey(m.panel(), "zoom-in"));
+    const drag = (k: string, e: object) =>
+      (byKey(m.panel(), k).props.onDrag as (e: object) => void)(e);
+    const track = byKey(m.panel(), "frise-overview").props.w as number;
+    drag("frise-overview", { fx: 2 });
+    expect(byKey(m.panel(), "frise-window").props.pin).toMatchObject({
+      left: Math.round(0.5 * track),
+    });
+    drag("frise-plot", { phase: "down", fx: 0.5 });
+    drag("frise-plot", { phase: "move", fx: 0.9 });
+    drag("frise-plot", { phase: "up", fx: 0.9 });
+    expect((byKey(m.panel(), "frise-window").props.pin as { left: number }).left).toBeLessThan(
+      Math.round(0.5 * track),
+    );
+    drag("frise-overview", { fx: -3 });
+    expect(byKey(m.panel(), "frise-window").props.pin).toMatchObject({ left: 0 });
+  });
+
+  it("drives selection, zoom and detail from the keyboard", async () => {
+    const m = await mounted();
+    key(m, "ArrowRight");
+    expect(byKey(m.panel(), "inspector")).toBeDefined();
+    const first = ledgerKeys(m.panel()).find((k) => byKey(m.panel(), `rec-${k}`).props.selected);
+    key(m, "ArrowRight");
+    const second = ledgerKeys(m.panel()).find((k) => byKey(m.panel(), `rec-${k}`).props.selected);
+    expect(second).not.toBe(first);
+    key(m, "ArrowUp");
+    expect(texts(byKey(m.panel(), "sec-time"))).toContain("×2");
+    key(m, "ArrowDown");
+    expect(texts(byKey(m.panel(), "sec-time"))).toContain("×1");
+    key(m, "Enter");
+    expect(m.openDialog).toEqual({ id: "detail", data: { id: second } });
+    key(m, "Escape");
+    expect(byKey(m.panel(), "inspector")).toBeUndefined();
+  });
+
+  it("links hover between the ledger and the frieze", async () => {
+    const m = await mounted();
+    (byKey(m.panel(), "rec-c2").props.onHover as (e: object) => void)({ entered: true });
+    expect(byKey(m.panel(), "fr-c2").props.outline).toBe("text-chrome");
+    expect(byKey(m.panel(), "fr-c1").props.opacity).toBeLessThan(0.5);
+    expect(byKey(m.panel(), "rec-c2").props.fill).toBe("surface-hover");
+    (byKey(m.panel(), "fr-c2").props.onHover as (e: object) => void)({ entered: false });
+    expect(byKey(m.panel(), "fr-c2").props.outline).toBeUndefined();
+    expect(byKey(m.panel(), "fr-c1").props.opacity).toBeGreaterThan(0.5);
+  });
+});
+
+describe("Full detail dialog", () => {
+  it("opens from the inspector, browses records and tabs, copies and wraps", async () => {
+    const m = await mounted();
+    press(byKey(m.panel(), "rec-c2"));
+    press(byKey(m.panel(), "insp-open"));
+    expect(m.openDialog?.id).toBe("detail");
+    let d = m.dialog();
+    expect(texts(d)).toContain("bash");
+    expect(byKey(d, "dlg-tab-error").props.selected).toBe(true);
+    press(byKey(d, "dlg-tab-input"));
+    d = m.dialog();
+    expect(byKey(d, "dlg-tab-input").props.selected).toBe(true);
+    press(byKey(d, "dlg-copy"));
+    expect(m.copied).toHaveLength(1);
+    press(byKey(d, "dlg-wrap"));
+    expect(byKey(m.dialog(), "dlg-wrap").props.selected).toBe(false);
+    const pos = texts(m.dialog()).find((t) => / \/ /.test(t));
+    press(byKey(m.dialog(), "dlg-next"));
+    expect(texts(m.dialog()).find((t) => / \/ /.test(t))).not.toBe(pos);
+    (byKey(m.dialog(), "dlg-detail").props.onKey as (e: object) => void)({ keyName: "ArrowLeft" });
+    expect(texts(m.dialog()).find((t) => / \/ /.test(t))).toBe(pos);
+  });
+
+  it("fetches the full text of a truncated record on demand", async () => {
+    const base = server();
+    const rpc = async (method: string, input: unknown) => {
+      const res = await base(method, input);
+      const trace = (
+        res.json.output as { trace?: { spans: Array<{ id: string; truncated?: boolean }> } }
+      ).trace;
+      for (const span of trace?.spans ?? []) if (span.id === "c2") span.truncated = true;
+      return res;
+    };
+    const m = await mounted({ rpc });
+    press(byKey(m.panel(), "rec-c2"));
+    press(byKey(m.panel(), "insp-open"));
+    expect(texts(m.dialog())).toContain("Chargement du texte complet…");
+    await m.flush();
+    expect(m.calls.filter((c) => c.method === "detail")).toEqual([
+      { method: "detail", input: { sessionID: PARENT, spanId: "c2" } },
+    ]);
+    press(byKey(m.dialog(), "dlg-tab-output"));
+    expect(texts(m.dialog())).toEqual(
+      expect.arrayContaining(["ligne 1", "ligne 2 complète", "2 lignes"]),
+    );
+    m.dialog();
+    await m.flush();
+    expect(m.calls.filter((c) => c.method === "detail")).toHaveLength(1);
+  });
 });

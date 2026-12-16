@@ -3,7 +3,13 @@
  * serves it to the Rune panel over RPC. It never calls a model and adds nothing to the context.
  */
 import { Plugin } from "@opencode/plugin";
-import { debouncedWriter, readTraces, traceDirectory } from "./persist.js";
+import {
+  debouncedDetailWriter,
+  debouncedWriter,
+  readDetails,
+  readTraces,
+  traceDirectory,
+} from "./persist.js";
 import { type StatsOutput, TrajectoireRpc } from "./rpc.js";
 import { type BusEvent, promptText, TrajectoryStore, view } from "./trajectory.js";
 
@@ -16,8 +22,16 @@ export const TrajectoirePlugin = Plugin.define({
   async setup(ctx) {
     const dir = traceDirectory();
     const writer = debouncedWriter(dir);
-    const store = new TrajectoryStore((trace) => writer.schedule(trace));
-    for (const trace of readTraces(dir)) store.load(trace);
+    const details = debouncedDetailWriter(dir);
+    const store = new TrajectoryStore(
+      (trace) => writer.schedule(trace),
+      (id, map) => details.schedule(id, map),
+    );
+    for (const trace of readTraces(dir)) {
+      store.load(trace);
+      const kept = readDetails(dir, trace.sessionId);
+      if (kept) store.loadFull(trace.sessionId, kept);
+    }
 
     await ctx.tool.hook("execute.before", (event) => {
       store.setToolName(String(event.id), event.tool, String(event.sessionID));
@@ -50,6 +64,7 @@ export const TrajectoirePlugin = Plugin.define({
           return { trace: null, now, version: updated, unchanged: true };
         return toJson({ trace: view(store, input.sessionID), now, version: updated });
       },
+      detail: async (input) => toJson({ detail: store.fullDetail(input.sessionID, input.spanId) }),
     });
 
     const events = new AbortController();
@@ -76,6 +91,7 @@ export const TrajectoirePlugin = Plugin.define({
     return () => {
       events.abort();
       writer.flush();
+      details.flush();
     };
   },
 });

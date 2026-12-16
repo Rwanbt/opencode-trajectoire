@@ -33,6 +33,8 @@ async function render(state: {
   theme: "dark" | "light";
   width: number;
   expand?: string;
+  press?: readonly string[];
+  dialog?: boolean;
 }) {
   const store = new TrajectoryStore();
   replay(store, scenario({ finished: state.finished }));
@@ -52,14 +54,17 @@ async function render(state: {
   m.panel({ width: state.width });
   await m.flush();
   for (const key of state.press ?? []) {
-    const node = findAll(m.panel({ width: state.width }), (n) => n.props.key === key)[0];
+    const node =
+      findAll(m.panel({ width: state.width }), (n) => n.props.key === key)[0] ??
+      findAll(m.dialog(), (n) => n.props.key === key)[0];
     (node.props.onPress as () => void)();
   }
   const page = await browser.newPage({
     viewport: { width: state.width, height: 900 },
     deviceScaleFactor: 1,
   });
-  await page.setContent(toHtml(m.panel({ width: state.width }), state.theme, state.width));
+  const root = state.dialog ? m.dialog() : m.panel({ width: state.width });
+  await page.setContent(toHtml(root, state.theme, state.width));
   const png = await page.locator("#root").screenshot({ animations: "disabled" });
   await page.close();
   return png;
@@ -75,6 +80,14 @@ const cases = [
   { name: "dark-440-errors", theme: "dark", width: 440, press: ["filter-errors"] },
   { name: "dark-440-sequence", theme: "dark", width: 440, press: ["duration-mode"] },
   { name: "dark-440-turn2", theme: "dark", width: 440, press: ["band-2"] },
+  { name: "dark-440-zoom", theme: "dark", width: 440, press: ["zoom-in", "zoom-in", "rec-c2"] },
+  {
+    name: "dark-640-dialog",
+    theme: "dark",
+    width: 640,
+    press: ["rec-c2", "insp-open", "dlg-tab-input"],
+    dialog: true,
+  },
 ] as const;
 
 describe.skipIf(!executablePath)("Rune panel pixels", () => {
