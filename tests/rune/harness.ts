@@ -231,7 +231,8 @@ export function toHtml(root: Node | undefined, theme: "dark" | "light", width: n
       set("font-weight", p.weight === "medium" ? "500" : "400");
       set("letter-spacing", typeof p.tracking === "number" ? `${p.tracking}px` : undefined);
       if (p.tabular) css.push("font-variant-numeric:tabular-nums");
-      if (p.truncate || p.noWrap) css.push("white-space:nowrap");
+      if (p.truncate || p.noWrap) css.push("white-space:pre");
+      else css.push("white-space:pre-wrap;overflow-wrap:anywhere");
       if (p.truncate) css.push("overflow:hidden;text-overflow:ellipsis");
       if (p.shrink) css.push("flex-shrink:1");
       else css.push("flex-shrink:0");

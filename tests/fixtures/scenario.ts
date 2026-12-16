@@ -22,6 +22,7 @@ export function scenario(options: { finished?: boolean } = {}): BusEvent[] {
   const s = { sessionID: PARENT };
   const events = [
     e("session.created", 0, { ...s, title: "Corriger le build", agent: "build" }),
+    e("test.prompt", 50, { ...s, text: "Le build casse, trouve pourquoi et corrige." }),
     e("session.execution.started", 100, s),
     e("session.step.started", 200, {
       ...s,
@@ -152,7 +153,12 @@ export function scenario(options: { finished?: boolean } = {}): BusEvent[] {
   ];
   if (options.finished !== false)
     events.push(
-      e("session.tool.success", 10_000, { ...s, assistantMessageID: "m2", id: "c4", content: [] }),
+      e("session.tool.success", 10_000, {
+        ...s,
+        assistantMessageID: "m2",
+        id: "c4",
+        content: [{ type: "text", text: "#12 Build cassé\nOuvert par erwan" }],
+      }),
       e("session.text.ended", 10_500, {
         ...s,
         assistantMessageID: "m2",
@@ -167,6 +173,52 @@ export function scenario(options: { finished?: boolean } = {}): BusEvent[] {
         tokens: tokens(14_000, 600, 0, 11_000),
       }),
       e("session.execution.succeeded", 11_100, s),
+      e("test.prompt", 20_000, { ...s, text: "Merci, corrige les deux erreurs." }),
+      e("session.execution.started", 20_050, s),
+      e("session.step.started", 20_100, {
+        ...s,
+        assistantMessageID: "m3",
+        agent: "build",
+        model: { id: "claude-opus" },
+        started: at(20_100),
+      }),
+      e("session.tool.input.started", 20_200, {
+        ...s,
+        assistantMessageID: "m3",
+        id: "c5",
+        name: "edit",
+      }),
+      e("session.tool.called", 20_300, {
+        ...s,
+        assistantMessageID: "m3",
+        id: "c5",
+        input: { filePath: "/repo/src/a.ts", oldString: "x: string", newString: "x: number" },
+      }),
+      e("session.tool.success", 20_600, {
+        ...s,
+        assistantMessageID: "m3",
+        id: "c5",
+        content: [{ type: "text", text: "Edit applied." }],
+      }),
+      e("session.step.ended", 21_000, {
+        ...s,
+        assistantMessageID: "m3",
+        finish: "stop",
+        cost: 0.01,
+        tokens: tokens(15_000, 100, 0, 14_000),
+      }),
+      e("session.execution.succeeded", 21_100, s),
     );
   return events;
+}
+
+/** Feeds a scenario to a store; prompts go through the prompt hook path. */
+export function replay(
+  store: { apply(e: BusEvent): unknown; prompt(id: string, text: string, at: number): unknown },
+  events: BusEvent[],
+) {
+  for (const event of events)
+    if (event.type === "test.prompt")
+      store.prompt(String(event.data?.sessionID), String(event.data?.text), event.created ?? 0);
+    else store.apply(event);
 }

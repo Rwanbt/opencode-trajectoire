@@ -5,6 +5,7 @@
  */
 
 export type SpanKind =
+  | "user"
   | "step"
   | "tool"
   | "reasoning"
@@ -38,6 +39,11 @@ export type Span = {
   error?: string;
   stepId?: string;
   childSessionId?: string;
+  /** Tool call that started this subagent, so the panel nests it under the call. */
+  parentSpanId?: string;
+  turn: number;
+  input?: string;
+  output?: string;
   tokens?: Tokens;
   cost?: number;
 };
@@ -54,14 +60,19 @@ export type Trace = {
   end?: number;
   updatedAt: number;
   spans: Span[];
+  turns: Turn[];
   dropped: number;
   totals: { cost: number; tokens: Tokens; steps: number; tools: number; errors: number };
 };
+
+export type Turn = { n: number; start: number; end?: number; prompt?: string };
 
 export type BusEvent = { type: string; created?: number; data?: Record<string, unknown> };
 
 export const MAX_SPANS = 600;
 const PREVIEW = 140;
+/** Inputs and outputs kept for the inspector; long enough to read, bounded on disk. */
+export const DETAIL = 4000;
 
 const FILE_TOOLS = new Set([
   "read",
@@ -131,6 +142,44 @@ export function preview(value: unknown, max = PREVIEW): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
+/** Multi-line text for the inspector: JSON is pretty-printed, everything is bounded. */
+export function detail(value: unknown, max = DETAIL): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  let text: string;
+  if (typeof value === "string") text = value;
+  else if (Array.isArray(value) && value.every((v) => v && typeof v === "object" && "type" in v))
+    text = value
+      .map((part) =>
+        part.type === "text"
+          ? String(part.text ?? "")
+          : `[${part.type}${part.name ? ` ${part.name}` : ""}]`,
+      )
+      .join("\n");
+  else {
+    try {
+      text = JSON.stringify(value, null, 2) ?? "";
+    } catch {
+      text = String(value);
+    }
+  }
+  text = text.trimEnd();
+  if (!text) return undefined;
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/** Text of a prompt, whatever its shape (string, parts, or { text }). */
+export function promptText(prompt: unknown): string {
+  if (typeof prompt === "string") return prompt;
+  if (Array.isArray(prompt)) return prompt.map(promptText).filter(Boolean).join("\n");
+  if (prompt && typeof prompt === "object") {
+    const p = prompt as Record<string, unknown>;
+    if (typeof p.text === "string") return p.text;
+    for (const key of ["parts", "content", "items"])
+      if (Array.isArray(p[key])) return promptText(p[key]);
+  }
+  return "";
+}
+
 /** The most telling argument of common tools, instead of the raw JSON input. */
 export function summarizeInput(_tool: string, input: unknown): string {
   if (!input || typeof input !== "object") return preview(input);
@@ -173,6 +222,7 @@ export class TrajectoryStore {
         start: at,
         updatedAt: at,
         spans: [],
+        turns: [],
         dropped: 0,
         totals: { cost: 0, tokens: zero(), steps: 0, tools: 0, errors: 0 },
       };
@@ -181,8 +231,9 @@ export class TrajectoryStore {
     return trace;
   }
 
-  private push(trace: Trace, span: Span) {
-    trace.spans.push(span);
+  private push(trace: Trace, span: Omit<Span, "turn"> & { turn?: number }) {
+    if (!trace.turns.length) trace.turns.push({ n: 1, start: span.start });
+    trace.spans.push({ ...span, turn: span.turn ?? trace.turns[trace.turns.length - 1].n });
     if (trace.spans.length > MAX_SPANS) {
       const index = trace.spans.findIndex((s) => s.status !== "running");
       trace.spans.splice(index < 0 ? 0 : index, 1);
@@ -213,6 +264,33 @@ export class TrajectoryStore {
     }
   }
 
+  /** A user prompt opens a turn; a prompt sent while the agent runs is steering in that turn. */
+  prompt(sessionId: string, text: string, at = Date.now()): Trace {
+    const trace = this.trace(sessionId, at);
+    const last = trace.turns[trace.turns.length - 1];
+    const fresh =
+      last &&
+      last.end === undefined &&
+      !trace.spans.some((s) => s.turn === last.n && s.kind !== "step");
+    if (fresh && !last.prompt) last.prompt = preview(text, 300);
+    else if (!last || last.end !== undefined)
+      trace.turns.push({ n: trace.turns.length + 1, start: at, prompt: preview(text, 300) });
+    this.push(trace, {
+      id: `user:${at}:${trace.spans.length}`,
+      kind: "user",
+      name: "Utilisateur",
+      category: "chat",
+      status: "ok",
+      start: at,
+      end: at,
+      detail: preview(text),
+      input: detail(text),
+    });
+    trace.updatedAt = at;
+    this.onChange?.(trace);
+    return trace;
+  }
+
   apply(event: BusEvent): Trace | undefined {
     const d = event.data ?? {};
     const sessionId = str(d.sessionID);
@@ -237,7 +315,11 @@ export class TrajectoryStore {
         if (model?.id) trace.model = model.id;
         if (trace.parentId) {
           const parent = this.trace(trace.parentId, at);
+          const call = [...parent.spans]
+            .reverse()
+            .find((s) => s.kind === "tool" && s.category === "agents" && s.status === "running");
           this.push(parent, {
+            parentSpanId: call?.id,
             id: `sub:${sid}`,
             kind: "subagent",
             name: trace.agent ?? "subagent",
@@ -253,10 +335,14 @@ export class TrajectoryStore {
       case "session.renamed":
         trace.title = str(d.title) ?? trace.title;
         return true;
-      case "session.execution.started":
+      case "session.execution.started": {
         trace.status = "running";
         trace.end = undefined;
+        const last = trace.turns[trace.turns.length - 1];
+        if (!last || last.end !== undefined)
+          trace.turns.push({ n: trace.turns.length + 1, start: at });
         return true;
+      }
       case "session.execution.succeeded":
       case "session.execution.interrupted":
       case "session.execution.failed":
@@ -264,6 +350,8 @@ export class TrajectoryStore {
         const failed = type === "session.execution.failed";
         trace.status = failed ? "error" : "idle";
         trace.end = at;
+        const turn = trace.turns[trace.turns.length - 1];
+        if (turn && turn.end === undefined) turn.end = at;
         for (const span of trace.spans)
           if (span.status === "running" || span.status === "waiting")
             this.close(
@@ -347,16 +435,21 @@ export class TrajectoryStore {
           status: "running",
           start: at,
           detail: summarizeInput(name, d.input),
+          input: detail(d.input),
           stepId: this.openStep.get(sid),
         });
         return true;
       }
-      case "session.tool.success":
-        this.close(this.find(trace, str(d.id) ?? ""), at, "ok");
+      case "session.tool.success": {
+        const span = this.find(trace, str(d.id) ?? "");
+        if (span) span.output = detail(d.content);
+        this.close(span, at, "ok");
         this.toolNames.delete(str(d.id) ?? "");
         return true;
+      }
       case "session.tool.failed": {
         const span = this.find(trace, str(d.id) ?? "");
+        if (span) span.output = detail(d.content);
         if (span && span.status !== "error") trace.totals.errors++;
         this.close(span, at, "error", (d.error as { message?: string } | undefined)?.message);
         this.toolNames.delete(str(d.id) ?? "");
@@ -378,7 +471,10 @@ export class TrajectoryStore {
           trace,
           `think:${String(d.assistantMessageID)}:${String(d.ordinal ?? "")}`,
         );
-        if (span) span.detail = preview(d.text);
+        if (span) {
+          span.detail = preview(d.text);
+          span.output = detail(d.text);
+        }
         this.close(span, at, "ok");
         return true;
       }
@@ -392,6 +488,7 @@ export class TrajectoryStore {
           start: at,
           end: at,
           detail: preview(d.text),
+          output: detail(d.text),
           stepId: this.openStep.get(sid),
         });
         return true;
@@ -473,13 +570,13 @@ export class TrajectoryStore {
   }
 }
 
-export type TraceView = Trace & {
-  children: Array<
-    Pick<Trace, "sessionId" | "title" | "agent" | "status" | "totals" | "start" | "end">
-  >;
-};
+export type ChildTrace = Pick<
+  Trace,
+  "sessionId" | "title" | "agent" | "model" | "status" | "totals" | "start" | "end" | "spans"
+>;
+export type TraceView = Trace & { children: ChildTrace[] };
 
-/** What the panel receives: the session's trace plus a summary of its subagents. */
+/** What the panel receives: the session's trace plus its subagents' records. */
 export function view(store: TrajectoryStore, sessionId: string): TraceView | null {
   const trace = store.get(sessionId);
   if (!trace) return null;
@@ -487,14 +584,16 @@ export function view(store: TrajectoryStore, sessionId: string): TraceView | nul
     ...trace,
     children: store
       .children(sessionId)
-      .map(({ sessionId, title, agent, status, totals, start, end }) => ({
+      .map(({ sessionId, title, agent, model, status, totals, start, end, spans }) => ({
         sessionId,
         title,
         agent,
+        model,
         status,
         totals,
         start,
         end,
+        spans,
       })),
   };
 }

@@ -3,6 +3,14 @@
 exports[`server plugin > serves the trajectory built from the bus over RPC 1`] = `
 [
   [
+    "user",
+    "Utilisateur",
+    "chat",
+    "ok",
+    50,
+    50,
+  ],
+  [
     "step",
     "claude-opus",
     "chat",
@@ -81,6 +89,30 @@ exports[`server plugin > serves the trajectory built from the bus over RPC 1`] =
     "ok",
     10500,
     10500,
+  ],
+  [
+    "user",
+    "Utilisateur",
+    "chat",
+    "ok",
+    20000,
+    20000,
+  ],
+  [
+    "step",
+    "claude-opus",
+    "chat",
+    "ok",
+    20100,
+    21000,
+  ],
+  [
+    "tool",
+    "edit",
+    "files",
+    "ok",
+    20300,
+    20600,
   ],
 ]
 `;

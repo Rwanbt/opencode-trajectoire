@@ -1,7 +1,7 @@
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import plugin from "../src/plugin.js";
 import type { TraceOutput } from "../src/rpc.js";
 import { PARENT, scenario, T0 } from "./fixtures/scenario.js";
@@ -18,6 +18,7 @@ function fakeContext(events: unknown[]) {
   });
   const ctx = {
     tool: { hook: async (name: string, fn: Hook) => void hooks.set(name, fn) },
+    session: { hook: async (name: string, fn: Hook) => void hooks.set(name, fn) },
     rpc: {
       register: async (_def: unknown, h: typeof handlers) => {
         handlers = h;
@@ -26,7 +27,22 @@ function fakeContext(events: unknown[]) {
     event: {
       subscribe: ({ signal }: { signal: AbortSignal }) =>
         (async function* () {
-          for (const event of events) yield event;
+          for (const event of events as Array<{
+            type: string;
+            created: number;
+            data: Record<string, unknown>;
+          }>) {
+            if (event.type !== "test.prompt") {
+              yield event;
+              continue;
+            }
+            vi.setSystemTime(event.created);
+            hooks.get("prompt")?.({
+              sessionID: event.data.sessionID,
+              prompt: { text: event.data.text },
+            });
+            vi.useRealTimers();
+          }
           drained();
           await new Promise((resolve) => signal.addEventListener("abort", resolve));
         })(),
@@ -53,13 +69,27 @@ describe("server plugin", () => {
     const { trace } = await fake.rpc().trace({ sessionID: PARENT });
     expect(trace).not.toBeNull();
     expect(trace?.totals).toEqual({
-      cost: expect.closeTo(0.073, 9),
-      steps: 2,
-      tools: 4,
+      cost: expect.closeTo(0.083, 9),
+      steps: 3,
+      tools: 5,
       errors: 1,
-      tokens: { input: 26_000, output: 1_400, reasoning: 300, cacheRead: 20_000, cacheWrite: 0 },
+      tokens: { input: 41_000, output: 1_500, reasoning: 300, cacheRead: 34_000, cacheWrite: 0 },
     });
-    expect(trace?.end).toBe(T0 + 11_100);
+    expect(trace?.end).toBe(T0 + 21_100);
+    expect(trace?.turns).toEqual([
+      {
+        n: 1,
+        start: T0 + 50,
+        end: T0 + 11_100,
+        prompt: "Le build casse, trouve pourquoi et corrige.",
+      },
+      { n: 2, start: T0 + 20_000, end: T0 + 21_100, prompt: "Merci, corrige les deux erreurs." },
+    ]);
+    const edit = trace?.spans.find((s) => s.id === "c5");
+    expect(edit).toMatchObject({ turn: 2, output: "Edit applied." });
+    expect(edit?.input).toContain('"newString": "x: number"');
+    expect(trace?.spans.find((s) => s.kind === "subagent")?.parentSpanId).toBe("c3");
+    expect(trace?.children[0].spans.map((s) => s.name)).toEqual(["haiku", "grep"]);
     expect(trace?.children.map((c) => [c.agent, c.status, c.totals.tools])).toEqual([
       ["explore", "idle", 1],
     ]);
@@ -74,6 +104,23 @@ describe("server plugin", () => {
       ]),
     ).toMatchSnapshot();
     if (typeof dispose === "function") dispose();
+  });
+
+  it("returns strict JSON with no undefined field, as OpenCode requires", async () => {
+    const fake = fakeContext(scenario());
+    await plugin.setup(fake.ctx as never);
+    await fake.done;
+    const output = await fake.rpc().trace({ sessionID: PARENT });
+    const walk = (v: unknown): boolean =>
+      v === undefined
+        ? false
+        : Array.isArray(v)
+          ? v.every(walk)
+          : typeof v === "object" && v !== null
+            ? Object.values(v).every(walk)
+            : true;
+    expect(walk(output)).toBe(true);
+    expect(JSON.parse(JSON.stringify(output))).toEqual(output);
   });
 
   it("names a tool from the execute.before hook", async () => {

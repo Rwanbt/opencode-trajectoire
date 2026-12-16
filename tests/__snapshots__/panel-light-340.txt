@@ -1,169 +1,254 @@
 col {w="full" h="full" pt=6}
+  col {w="full" px=12 pt=10 pb=10 gap=10 shrink=false}
+    row {w="full" align="center" gap=8}
+      text "✕" {size=13 weight="medium" lineHeight=18 tracking=-0.04 color="status-danger"}
+      text "21 s" {size=16 weight="medium" lineHeight=20 tracking=-0.04 tabular=true color="text-chrome"}
+      text "Terminé avec erreurs" {size=13 weight="regular" lineHeight=18 tracking=-0.04 color="text-muted" truncate=true shrink=true minW=0}
+      spacer
+      button {key="trajectoire-read" text="Actualiser" variant="ghost-muted" size="small" onPress}
+    text "build · claude-opus · 2 tours · 5 outils · 1 erreur · 43 k tokens · $0.083" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted"}
+    row {w="full" gap=6 align="center" wrap=true}
+      row {key="filter-all" role="button" focusable=true h=26 px=9 radius=6 align="center" fill="surface-3" border="border-base" borderWidth=0.5 hover="surface-hover" press="surface-press" label="Afficher : Tout" help="Afficher : Tout" selected=true onPress}
+        text "Tout" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-chrome" noWrap=true}
+      row {key="filter-tools" role="button" focusable=true h=26 px=9 radius=6 align="center" border="border-weak" borderWidth=0.5 hover="surface-hover" press="surface-press" label="Afficher : Outils" help="Afficher : Outils" selected=false onPress}
+        text "Outils" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" noWrap=true}
+      row {key="filter-errors" role="button" focusable=true h=26 px=9 radius=6 align="center" border="border-weak" borderWidth=0.5 hover="surface-hover" press="surface-press" label="Afficher : Erreurs" help="Afficher : Erreurs" selected=false onPress}
+        text "Erreurs" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" noWrap=true}
+      row {key="filter-agents" role="button" focusable=true h=26 px=9 radius=6 align="center" border="border-weak" borderWidth=0.5 hover="surface-hover" press="surface-press" label="Afficher : Sous-agents" help="Afficher : Sous-agents" selected=false onPress}
+        text "Sous-agents" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" noWrap=true}
+      spacer
+      row {key="fold-turns" role="button" focusable=true h=26 px=9 radius=6 align="center" border="border-weak" borderWidth=0.5 hover="surface-hover" press="surface-press" label="Replier tous les tours" help="Replier tous les tours" selected=false onPress}
+        text "⊟ Tours" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" noWrap=true}
+      row {key="duration-mode" role="button" focusable=true h=26 px=9 radius=6 align="center" border="border-weak" borderWidth=0.5 hover="surface-hover" press="surface-press" label="Vue d’ensemble à largeur égale ; activer les durées réelles" help="Vue d’ensemble à largeur égale ; activer les durées réelles" selected=false onPress}
+        text "◷ Durées" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" noWrap=true}
+    row {w="full" justify="between" align="center"}
+      text "Vue d’ensemble" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted"}
+      text "largeur égale" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint"}
+    row {w=316 h=16 gap=1 align="center"}
+      box {key="ov-user:1800000000050:0" role="button" focusable=true w=27.818181818181817 h=10 radius=2 fill="#313130ff" borderWidth=0 label="UTILISATEUR Le build casse, trouve pourquoi et corrige., Réussi" help="Le build casse, trouve pourquoi et corrige. · instantané" onPress}
+      box {key="ov-think:m1:0" role="button" focusable=true w=27.818181818181817 h=10 radius=2 fill="#a76f1eff" borderWidth=0 label="RÉFLEXION Lire la config puis lancer le build, Réussi" help="Lire la config puis lancer le build · 1.2 s" onPress}
+      box {key="ov-c1" role="button" focusable=true w=27.818181818181817 h=10 radius=2 fill="#2a879aff" borderWidth=0 label="OUTIL read, Réussi" help="read · 200 ms" onPress}
+      box {key="ov-perm:p1" role="button" focusable=true w=27.818181818181817 h=10 radius=2 fill="#b7791fff" borderWidth=0 label="PERMISSION pnpm build · once, Réussi" help="pnpm build · once · 950 ms" onPress}
+      box {key="ov-c2" role="button" focusable=true w=27.818181818181817 h=14 radius=2 fill="status-danger" border="text-chrome" borderWidth=1 label="OUTIL bash, Erreur" help="bash · 4.0 s" onPress}
+      box {key="ov-c3" role="button" focusable=true w=27.818181818181817 h=10 radius=2 fill="#704db0ff" borderWidth=0 label="OUTIL task, Réussi" help="task · 1.7 s" onPress}
+      box {key="ov-sub:ses_child" role="button" focusable=true w=27.818181818181817 h=10 radius=2 fill="#704db0ff" borderWidth=0 label="SOUS-AGENT explore, Réussi" help="explore · 1.5 s" onPress}
+      box {key="ov-c4" role="button" focusable=true w=27.818181818181817 h=10 radius=2 fill="#297e90ff" borderWidth=0 label="OUTIL github_get_issue, Réussi" help="github_get_issue · 600 ms" onPress}
+      box {key="ov-text:m2:0" role="button" focusable=true w=27.818181818181817 h=10 radius=2 fill="#313130ff" borderWidth=0 label="RÉPONSE Le build échoue sur deux erreurs de type., Réussi" help="Le build échoue sur deux erreurs de type. · instantané" onPress}
+      box {key="ov-user:1800000020000:11" role="button" focusable=true w=27.818181818181817 h=10 radius=2 fill="#313130ff" borderWidth=0 label="UTILISATEUR Merci, corrige les deux erreurs., Réussi" help="Merci, corrige les deux erreurs. · instantané" onPress}
+      box {key="ov-c5" role="button" focusable=true w=27.818181818181817 h=10 radius=2 fill="#2a879aff" borderWidth=0 label="OUTIL edit, Réussi" help="edit · 300 ms" onPress}
+  box {w="full" h=0.5 fill="border-weak"}
   col {w="full" grow=1 minH=0 scrollY=true}
-    col {w="full" px=14 pt=10 pb=18 gap=9}
-      row {w="full" align="center" gap=7}
-        box {w=8 h=8 radius=4 fill="status-success"}
-        text "11 s" {size=16 weight="medium" lineHeight=20 tracking=-0.04 tabular=true color="text-chrome"}
-        text "·" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-faint"}
-        text "build · claude-opus" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-muted" truncate=true shrink=true}
+    col {w="full" px=12 pt=10 pb=18 gap=8}
+      row {key="turn-1" role="button" focusable=true w="full" h=30 gap=8 align="center" hover="surface-hover" press="surface-press" radius=6 label="Tour 1, 9 actions, 1 erreur, déplié" help="Replier le tour" onPress}
+        text "▾" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted"}
+        text "Tour 1" {size=13 weight="medium" lineHeight=18 tracking=-0.04 color="text-chrome" noWrap=true}
+        text "Le build casse, trouve pourquoi et corrige." {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" truncate=true shrink=true minW=0}
         spacer
-        button {key="trajectoire-read" text="Actualiser" variant="ghost-muted" size="small" onPress}
-      row {w="full" gap=8 pt=2}
-        col {grow=1 minW=0 gap=2}
-          text "Étapes" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true}
-          text "2" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-chrome" tabular=true noWrap=true}
-        col {grow=1 minW=0 gap=2}
-          text "Outils" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true}
-          text "4" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-chrome" tabular=true noWrap=true}
-        col {grow=1 minW=0 gap=2}
-          text "Erreurs" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true}
-          text "1" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="status-danger" tabular=true noWrap=true}
-        col {grow=1 minW=0 gap=2}
-          text "Tokens" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true}
-          text "28 k" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-chrome" tabular=true noWrap=true}
-        col {grow=1 minW=0 gap=2}
-          text "Coût" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true}
-          text "$0.073" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-chrome" tabular=true noWrap=true}
-      row {w=312 h=6 radius=3 gap=1}
-        box {w=121.95566502463055 h=6 radius=1.5 fill="#2e8258ff"}
-        box {w=97.36453201970443 h=6 radius=1.5 fill="#704db0ff"}
-        box {w=35.88669950738916 h=6 radius=1.5 fill="#a76f1eff"}
-        box {w=28.201970443349754 h=6 radius=1.5 fill="#b7791fff"}
-        box {w=17.44334975369458 h=6 radius=1.5 fill="#297e90ff"}
-        box {w=5.147783251231527 h=6 radius=1.5 fill="#2a879aff"}
-      row {w="full" gap=10 wrap=true}
-        row {gap=5 align="center"}
-          box {w=6 h=6 radius=3 fill="#2e8258ff"}
-          text "Shell 39 %" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-muted"}
-        row {gap=5 align="center"}
-          box {w=6 h=6 radius=3 fill="#704db0ff"}
-          text "Sous-agents 32 %" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-muted"}
-        row {gap=5 align="center"}
-          box {w=6 h=6 radius=3 fill="#a76f1eff"}
-          text "Réflexion 12 %" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-muted"}
-        row {gap=5 align="center"}
-          box {w=6 h=6 radius=3 fill="#b7791fff"}
-          text "Attente 9 %" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-muted"}
-        row {gap=5 align="center"}
-          box {w=6 h=6 radius=3 fill="#297e90ff"}
-          text "MCP 6 %" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-muted"}
-        row {gap=5 align="center"}
-          box {w=6 h=6 radius=3 fill="#2a879aff"}
-          text "Fichiers 2 %" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-muted"}
-      row {w="full" justify="between" align="center" pt=4}
-        text "Chronologie" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted"}
-        text "10 actions" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint"}
-      col {w="full" gap=4}
-        row {w="full" h=20 pr=12.5 align="center" gap=8}
-          text "Étape 2 · 15 k tokens" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" truncate=true shrink=true}
-          spacer
-          row {w=40 h=3 radius=1.5 fill="surface-2" shrink=false gap=0}
-            box {w=26.306306306306308 h=3 radius=0}
-            box {w=13.333333333333332 h=3 radius=1.5 fill="#313130ff"}
-          row {w=48 justify="end" shrink=false}
-            text "3.7 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
-        col {w="full" radius=6 fill="bg-base" border="border-base" borderWidth=0.5 pad=0.5}
-          row {key="span-c3" w="full" h=30 px=12 gap=8 align="center" role="button" hover="surface-hover" help="Explorer les erreurs" onPress}
-            box {w=6 h=6 radius=3 fill="#704db0ff"}
-            text "task" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" noWrap=true}
-            text "Explorer les erreurs" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true shrink=true minW=0}
-            spacer
-            row {w=40 h=3 radius=1.5 fill="surface-2" shrink=false gap=0}
-              box {w=27.027027027027025 h=3 radius=0}
-              box {w=6.126126126126126 h=3 radius=1.5 fill="#704db0ff"}
-            row {w=48 justify="end" shrink=false}
-              text "1.7 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
-          box {w="full" h=0.5 fill="border-weak"}
-          row {key="span-sub:ses_child" w="full" h=30 px=12 gap=8 align="center" role="button" hover="surface-hover" help="Explorer les erreurs" onPress}
-            box {w=6 h=6 radius=3 fill="#704db0ff"}
-            text "Sous-agent" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" noWrap=true}
-            text "Explorer les erreurs" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true shrink=true minW=0}
-            spacer
-            row {w=40 h=3 radius=1.5 fill="surface-2" shrink=false gap=0}
-              box {w=27.38738738738739 h=3 radius=0}
-              box {w=5.405405405405405 h=3 radius=1.5 fill="#704db0ff"}
-            row {w=48 justify="end" shrink=false}
-              text "1.5 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
-          box {w="full" h=0.5 fill="border-weak"}
-          row {key="span-c4" w="full" h=30 px=12 gap=8 align="center" role="button" hover="surface-hover" help="build" onPress}
-            box {w=6 h=6 radius=3 fill="#297e90ff"}
-            text "github_get_issue" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" noWrap=true}
-            text "build" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true shrink=true minW=0}
-            spacer
-            row {w=40 h=3 radius=1.5 fill="surface-2" shrink=false gap=0}
-              box {w=33.873873873873876 h=3 radius=0}
-              box {w=2.1621621621621623 h=3 radius=1.5 fill="#297e90ff"}
-            row {w=48 justify="end" shrink=false}
-              text "600 ms" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
-          box {w="full" h=0.5 fill="border-weak"}
-          row {key="span-text:m2:0" w="full" h=30 px=12 gap=8 align="center" role="button" hover="surface-hover" help="Le build échoue sur deux erreurs de type." onPress}
+        text "✕ 1" {size=11 lineHeight=14 tracking=0.02 tabular=true color="status-danger" noWrap=true}
+        text "9 actions · 11 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
+      col {w="full" radius=6 border="border-base" borderWidth=0.5 pad=0.5 gap=0}
+        row {key="rec-user:1800000000050:0" role="button" focusable=true w="full" minH=36 px=10 pt=7 pb=7 gap=8 align="start" hover="surface-hover" press="surface-press" selected=false label="UTILISATEUR Le build casse, trouve pourquoi et corrige., Réussi" help="Inspecter" onPress}
+          box {w=0 shrink=false}
+          row {w=92 gap=6 align="center" shrink=false}
             box {w=6 h=6 radius=3 fill="#313130ff"}
-            text "Réponse" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" noWrap=true}
-            text "Le build échoue sur deux erreurs de type." {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true shrink=true minW=0}
-            spacer
-            row {w=40 h=3 radius=1.5 fill="surface-2" shrink=false gap=0}
-              box {w=37.83783783783784 h=3 radius=0}
-              box {w=2 h=3 radius=1.5 fill="#313130ff"}
-            row {w=48 justify="end" shrink=false}
-              text "" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
-      col {w="full" gap=4}
-        row {w="full" h=20 pr=12.5 align="center" gap=8}
-          text "Étape 1 · 13 k tokens" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" truncate=true shrink=true}
+            text "UTILISATEUR" {size=10 weight="medium" lineHeight=14 tracking=0.6 color="text-muted" noWrap=true truncate=true shrink=true minW=0}
+          col {grow=1 minW=0 gap=1}
+            row {w="full" gap=6 align="center"}
+              text "Le build casse, trouve pourquoi et corrige." {size=13 weight="regular" lineHeight=18 tracking=-0.04 color="text-chrome" truncate=false shrink=true minW=0}
+          row {w=74 gap=5 align="center" justify="end" shrink=false}
+            text "" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
+            text "✓" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-faint" noWrap=true}
+        box {w="full" h=0.5 fill="border-weak"}
+        row {w="full" h=22 px=10 gap=8 align="center" fill="bg-base"}
+          box {w=92 shrink=false}
+            text "REQUÊTE #1" {size=10 weight="medium" lineHeight=14 tracking=0.6 color="text-faint" noWrap=true}
+          text "claude-opus · 13 k tokens" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true shrink=true minW=0}
           spacer
-          row {w=40 h=3 radius=1.5 fill="surface-2" shrink=false gap=0}
-            box {w=0.7207207207207207 h=3 radius=0}
-            box {w=25.225225225225223 h=3 radius=1.5 fill="#313130ff"}
-          row {w=48 justify="end" shrink=false}
-            text "7.0 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
-        col {w="full" radius=6 fill="bg-base" border="border-base" borderWidth=0.5 pad=0.5}
-          row {key="span-think:m1:0" w="full" h=30 px=12 gap=8 align="center" role="button" hover="surface-hover" help="Lire la config puis lancer le build" onPress}
+          text "7.0 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
+        box {w="full" h=0.5 fill="border-weak"}
+        row {key="rec-think:m1:0" role="button" focusable=true w="full" minH=36 px=10 pt=7 pb=7 gap=8 align="start" hover="surface-hover" press="surface-press" selected=false label="RÉFLEXION Lire la config puis lancer le build, Réussi, 1.2 s" help="Inspecter" onPress}
+          box {w=0 shrink=false}
+          row {w=92 gap=6 align="center" shrink=false}
             box {w=6 h=6 radius=3 fill="#a76f1eff"}
-            text "Réflexion" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" noWrap=true}
-            text "Lire la config puis lancer le build" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true shrink=true minW=0}
-            spacer
-            row {w=40 h=3 radius=1.5 fill="surface-2" shrink=false gap=0}
-              box {w=1.0810810810810811 h=3 radius=0}
-              box {w=4.324324324324325 h=3 radius=1.5 fill="#a76f1eff"}
-            row {w=48 justify="end" shrink=false}
-              text "1.2 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
-          box {w="full" h=0.5 fill="border-weak"}
-          row {key="span-c1" w="full" h=30 px=12 gap=8 align="center" role="button" hover="surface-hover" help="/repo/tsconfig.json" onPress}
+            text "RÉFLEXION" {size=10 weight="medium" lineHeight=14 tracking=0.6 color="text-muted" noWrap=true truncate=true shrink=true minW=0}
+          col {grow=1 minW=0 gap=1}
+            row {w="full" gap=6 align="center"}
+              text "Lire la config puis lancer le build" {size=13 weight="regular" lineHeight=18 tracking=-0.04 color="text-chrome" truncate=true shrink=true minW=0}
+          row {w=74 gap=5 align="center" justify="end" shrink=false}
+            text "1.2 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
+            text "✓" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-faint" noWrap=true}
+        box {w="full" h=0.5 fill="border-weak"}
+        row {key="rec-c1" role="button" focusable=true w="full" minH=36 px=10 pt=7 pb=7 gap=8 align="start" hover="surface-hover" press="surface-press" selected=false label="OUTIL read, /repo/tsconfig.json, Réussi, 200 ms" help="Inspecter" onPress}
+          box {w=0 shrink=false}
+          row {w=92 gap=6 align="center" shrink=false}
             box {w=6 h=6 radius=3 fill="#2a879aff"}
-            text "read" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" noWrap=true}
-            text "/repo/tsconfig.json" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true shrink=true minW=0}
-            spacer
-            row {w=40 h=3 radius=1.5 fill="surface-2" shrink=false gap=0}
-              box {w=6.126126126126126 h=3 radius=0}
-              box {w=2 h=3 radius=1.5 fill="#2a879aff"}
-            row {w=48 justify="end" shrink=false}
-              text "200 ms" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
-          box {w="full" h=0.5 fill="border-weak"}
-          row {key="span-perm:p1" w="full" h=30 px=12 gap=8 align="center" role="button" hover="surface-hover" help="pnpm build · once" onPress}
+            text "OUTIL" {size=10 weight="medium" lineHeight=14 tracking=0.6 color="text-muted" noWrap=true truncate=true shrink=true minW=0}
+          col {grow=1 minW=0 gap=1}
+            row {w="full" gap=6 align="center"}
+              text "read" {size=13 weight="medium" lineHeight=18 tracking=-0.04 color="text-chrome" truncate=true shrink=true minW=0}
+            text "/repo/tsconfig.json" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" truncate=true shrink=true minW=0}
+          row {w=74 gap=5 align="center" justify="end" shrink=false}
+            text "200 ms" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
+            text "✓" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-faint" noWrap=true}
+        box {w="full" h=0.5 fill="border-weak"}
+        row {key="rec-perm:p1" role="button" focusable=true w="full" minH=36 px=10 pt=7 pb=7 gap=8 align="start" hover="surface-hover" press="surface-press" selected=false label="PERMISSION pnpm build · once, Réussi, 950 ms" help="Inspecter" onPress}
+          box {w=0 shrink=false}
+          row {w=92 gap=6 align="center" shrink=false}
             box {w=6 h=6 radius=3 fill="#b7791fff"}
-            text "Permission" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" noWrap=true}
-            text "pnpm build · once" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true shrink=true minW=0}
-            spacer
-            row {w=40 h=3 radius=1.5 fill="surface-2" shrink=false gap=0}
-              box {w=7.387387387387387 h=3 radius=0}
-              box {w=3.4234234234234235 h=3 radius=1.5 fill="#b7791fff"}
-            row {w=48 justify="end" shrink=false}
-              text "950 ms" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
-          box {w="full" h=0.5 fill="border-weak"}
-          row {key="span-c2" w="full" h=30 px=12 gap=8 align="center" role="button" hover="surface-hover" help="pnpm build · tsc: 2 errors" onPress}
+            text "PERMISSION" {size=10 weight="medium" lineHeight=14 tracking=0.6 color="text-muted" noWrap=true truncate=true shrink=true minW=0}
+          col {grow=1 minW=0 gap=1}
+            row {w="full" gap=6 align="center"}
+              text "pnpm build · once" {size=13 weight="regular" lineHeight=18 tracking=-0.04 color="text-chrome" truncate=true shrink=true minW=0}
+          row {w=74 gap=5 align="center" justify="end" shrink=false}
+            text "950 ms" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
+            text "✓" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-faint" noWrap=true}
+        box {w="full" h=0.5 fill="border-weak"}
+        row {key="rec-c2" role="button" focusable=true w="full" minH=36 px=10 pt=7 pb=7 gap=8 align="start" fill="surface-2" hover="surface-hover" press="surface-press" selected=true label="OUTIL bash, pnpm build, Erreur, 4.0 s" help="Inspecter" onPress}
+          box {w=0 shrink=false}
+          row {w=92 gap=6 align="center" shrink=false}
             box {w=6 h=6 radius=3 fill="status-danger"}
-            text "bash" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" noWrap=true}
-            text "pnpm build" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true shrink=true minW=0}
-            spacer
-            row {w=40 h=3 radius=1.5 fill="surface-2" shrink=false gap=0}
-              box {w=11.17117117117117 h=3 radius=0}
-              box {w=14.414414414414413 h=3 radius=1.5 fill="status-danger"}
-            row {w=48 justify="end" shrink=false}
-              text "4.0 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="status-danger" noWrap=true}
-      text "Sous-agents" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted"}
-      col {w="full" radius=6 border="border-base" borderWidth=0.5 pad=0.5}
-        row {w="full" h=28 px=12 gap=8 align="center"}
-          box {w=6 h=6 radius=3 fill="#704db0ff"}
-          text "explore" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" noWrap=true}
-          text "Explorer les erreurs" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true shrink=true minW=0}
+            text "OUTIL" {size=10 weight="medium" lineHeight=14 tracking=0.6 color="text-muted" noWrap=true truncate=true shrink=true minW=0}
+          col {grow=1 minW=0 gap=1}
+            row {w="full" gap=6 align="center"}
+              text "bash" {size=13 weight="medium" lineHeight=18 tracking=-0.04 color="text-chrome" truncate=true shrink=true minW=0}
+            text "pnpm build" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" truncate=true shrink=true minW=0}
+            text "tsc: 2 errors" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="status-danger" truncate=true shrink=true minW=0}
+          row {w=74 gap=5 align="center" justify="end" shrink=false}
+            text "4.0 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="status-danger" noWrap=true}
+            text "✕" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="status-danger" noWrap=true}
+        col {w="full" px=6 pb=6}
+          col {key="inspector" w="full" radius=8 fill="surface-1" border="border-base" borderWidth=0.5 px=12 pt=10 pb=12 gap=10 label="Inspecteur : bash"}
+            row {w="full" gap=8 align="center"}
+              box {w=8 h=8 radius=4 fill="status-danger"}
+              text "OUTIL" {size=10 weight="medium" lineHeight=14 tracking=0.6 color="text-muted" noWrap=true}
+              text "bash" {size=13 weight="medium" lineHeight=18 tracking=-0.04 color="text-chrome" truncate=true shrink=true minW=0}
+              spacer
+              button {key="insp-prev" text="◀" variant="ghost-muted" size="small" disabled=false label="Enregistrement précédent" onPress}
+              text "5 / 11" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
+              button {key="insp-next" text="▶" variant="ghost-muted" size="small" disabled=false label="Enregistrement suivant" onPress}
+              button {key="insp-close" text="✕" variant="ghost-muted" size="small" label="Fermer l’inspecteur" onPress}
+            col {w="full" gap=3}
+              row {w="full" gap=8 align="start"}
+                box {w=72 shrink=false}
+                  text "Statut" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint"}
+                text "✕ Erreur" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="status-danger" shrink=true minW=0}
+              row {w="full" gap=8 align="start"}
+                box {w=72 shrink=false}
+                  text "Tour" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint"}
+                text "1" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-chrome" shrink=true minW=0}
+              row {w="full" gap=8 align="start"}
+                box {w=72 shrink=false}
+                  text "Début" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint"}
+                text "+3.1 s" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-chrome" shrink=true minW=0}
+              row {w="full" gap=8 align="start"}
+                box {w=72 shrink=false}
+                  text "Durée" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint"}
+                text "4.0 s" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-chrome" shrink=true minW=0}
+            col {w="full" gap=4}
+              text "Erreur" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint"}
+              col {w="full" radius=6 fill="bg-base" border="border-weak" borderWidth=0.5 px=10 pt=8 pb=8 gap=0}
+                text "tsc: 2 errors" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="status-danger"}
+            col {w="full" gap=4}
+              text "Entrée" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint"}
+              col {w="full" radius=6 fill="bg-base" border="border-weak" borderWidth=0.5 px=10 pt=8 pb=8 gap=0}
+                text "{" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-chrome"}
+                text "  \"command\": \"pnpm build\"" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-chrome"}
+                text "}" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-chrome"}
+        box {w="full" h=0.5 fill="border-weak"}
+        row {w="full" h=22 px=10 gap=8 align="center" fill="bg-base"}
+          box {w=92 shrink=false}
+            text "REQUÊTE #2" {size=10 weight="medium" lineHeight=14 tracking=0.6 color="text-faint" noWrap=true}
+          text "claude-opus · 15 k tokens" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true shrink=true minW=0}
           spacer
-          text "1 outil · 1.5 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint"}
+          text "3.7 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
+        box {w="full" h=0.5 fill="border-weak"}
+        row {key="rec-c3" role="button" focusable=true w="full" minH=36 px=10 pt=7 pb=7 gap=8 align="start" hover="surface-hover" press="surface-press" selected=false label="OUTIL task, Explorer les erreurs, Réussi, 1.7 s" help="Inspecter" onPress}
+          box {w=0 shrink=false}
+          row {w=92 gap=6 align="center" shrink=false}
+            box {w=6 h=6 radius=3 fill="#704db0ff"}
+            text "OUTIL" {size=10 weight="medium" lineHeight=14 tracking=0.6 color="text-muted" noWrap=true truncate=true shrink=true minW=0}
+          col {grow=1 minW=0 gap=1}
+            row {w="full" gap=6 align="center"}
+              text "task" {size=13 weight="medium" lineHeight=18 tracking=-0.04 color="text-chrome" truncate=true shrink=true minW=0}
+            text "Explorer les erreurs" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" truncate=true shrink=true minW=0}
+          row {w=74 gap=5 align="center" justify="end" shrink=false}
+            text "1.7 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
+            text "✓" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-faint" noWrap=true}
+        box {w="full" h=0.5 fill="border-weak"}
+        row {key="rec-sub:ses_child" role="button" focusable=true w="full" minH=36 px=10 pt=7 pb=7 gap=8 align="start" hover="surface-hover" press="surface-press" selected=false label="SOUS-AGENT explore, Explorer les erreurs, Réussi, 1.5 s" help="Déplier les actions du sous-agent" onPress}
+          box {w=14 shrink=false}
+          row {w=92 gap=6 align="center" shrink=false}
+            box {w=6 h=6 radius=3 fill="#704db0ff"}
+            text "SOUS-AGENT" {size=10 weight="medium" lineHeight=14 tracking=0.6 color="text-muted" noWrap=true truncate=true shrink=true minW=0}
+          col {grow=1 minW=0 gap=1}
+            row {w="full" gap=6 align="center"}
+              text "▸" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted"}
+              text "explore" {size=13 weight="medium" lineHeight=18 tracking=-0.04 color="text-chrome" truncate=true shrink=true minW=0}
+            text "Explorer les erreurs" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" truncate=true shrink=true minW=0}
+            text "1 outil · 3.2 k tokens" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint"}
+          row {w=74 gap=5 align="center" justify="end" shrink=false}
+            text "1.5 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
+            text "✓" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-faint" noWrap=true}
+        box {w="full" h=0.5 fill="border-weak"}
+        row {key="rec-c4" role="button" focusable=true w="full" minH=36 px=10 pt=7 pb=7 gap=8 align="start" hover="surface-hover" press="surface-press" selected=false label="OUTIL github_get_issue, build, Réussi, 600 ms" help="Inspecter" onPress}
+          box {w=0 shrink=false}
+          row {w=92 gap=6 align="center" shrink=false}
+            box {w=6 h=6 radius=3 fill="#297e90ff"}
+            text "OUTIL" {size=10 weight="medium" lineHeight=14 tracking=0.6 color="text-muted" noWrap=true truncate=true shrink=true minW=0}
+          col {grow=1 minW=0 gap=1}
+            row {w="full" gap=6 align="center"}
+              text "github_get_issue" {size=13 weight="medium" lineHeight=18 tracking=-0.04 color="text-chrome" truncate=true shrink=true minW=0}
+            text "build" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" truncate=true shrink=true minW=0}
+          row {w=74 gap=5 align="center" justify="end" shrink=false}
+            text "600 ms" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
+            text "✓" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-faint" noWrap=true}
+        box {w="full" h=0.5 fill="border-weak"}
+        row {key="rec-text:m2:0" role="button" focusable=true w="full" minH=36 px=10 pt=7 pb=7 gap=8 align="start" hover="surface-hover" press="surface-press" selected=false label="RÉPONSE Le build échoue sur deux erreurs de type., Réussi" help="Inspecter" onPress}
+          box {w=0 shrink=false}
+          row {w=92 gap=6 align="center" shrink=false}
+            box {w=6 h=6 radius=3 fill="#313130ff"}
+            text "RÉPONSE" {size=10 weight="medium" lineHeight=14 tracking=0.6 color="text-muted" noWrap=true truncate=true shrink=true minW=0}
+          col {grow=1 minW=0 gap=1}
+            row {w="full" gap=6 align="center"}
+              text "Le build échoue sur deux erreurs de type." {size=13 weight="regular" lineHeight=18 tracking=-0.04 color="text-chrome" truncate=false shrink=true minW=0}
+          row {w=74 gap=5 align="center" justify="end" shrink=false}
+            text "" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
+            text "✓" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-faint" noWrap=true}
+      row {key="turn-2" role="button" focusable=true w="full" h=30 gap=8 align="center" hover="surface-hover" press="surface-press" radius=6 label="Tour 2, 2 actions, déplié" help="Replier le tour" onPress}
+        text "▾" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted"}
+        text "Tour 2" {size=13 weight="medium" lineHeight=18 tracking=-0.04 color="text-chrome" noWrap=true}
+        text "Merci, corrige les deux erreurs." {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" truncate=true shrink=true minW=0}
+        spacer
+        text "2 actions · 1.1 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
+      col {w="full" radius=6 border="border-base" borderWidth=0.5 pad=0.5 gap=0}
+        row {key="rec-user:1800000020000:11" role="button" focusable=true w="full" minH=36 px=10 pt=7 pb=7 gap=8 align="start" hover="surface-hover" press="surface-press" selected=false label="UTILISATEUR Merci, corrige les deux erreurs., Réussi" help="Inspecter" onPress}
+          box {w=0 shrink=false}
+          row {w=92 gap=6 align="center" shrink=false}
+            box {w=6 h=6 radius=3 fill="#313130ff"}
+            text "UTILISATEUR" {size=10 weight="medium" lineHeight=14 tracking=0.6 color="text-muted" noWrap=true truncate=true shrink=true minW=0}
+          col {grow=1 minW=0 gap=1}
+            row {w="full" gap=6 align="center"}
+              text "Merci, corrige les deux erreurs." {size=13 weight="regular" lineHeight=18 tracking=-0.04 color="text-chrome" truncate=false shrink=true minW=0}
+          row {w=74 gap=5 align="center" justify="end" shrink=false}
+            text "" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
+            text "✓" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-faint" noWrap=true}
+        box {w="full" h=0.5 fill="border-weak"}
+        row {w="full" h=22 px=10 gap=8 align="center" fill="bg-base"}
+          box {w=92 shrink=false}
+            text "REQUÊTE #3" {size=10 weight="medium" lineHeight=14 tracking=0.6 color="text-faint" noWrap=true}
+          text "claude-opus · 15 k tokens" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true shrink=true minW=0}
+          spacer
+          text "900 ms" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
+        box {w="full" h=0.5 fill="border-weak"}
+        row {key="rec-c5" role="button" focusable=true w="full" minH=36 px=10 pt=7 pb=7 gap=8 align="start" hover="surface-hover" press="surface-press" selected=false label="OUTIL edit, /repo/src/a.ts, Réussi, 300 ms" help="Inspecter" onPress}
+          box {w=0 shrink=false}
+          row {w=92 gap=6 align="center" shrink=false}
+            box {w=6 h=6 radius=3 fill="#2a879aff"}
+            text "OUTIL" {size=10 weight="medium" lineHeight=14 tracking=0.6 color="text-muted" noWrap=true truncate=true shrink=true minW=0}
+          col {grow=1 minW=0 gap=1}
+            row {w="full" gap=6 align="center"}
+              text "edit" {size=13 weight="medium" lineHeight=18 tracking=-0.04 color="text-chrome" truncate=true shrink=true minW=0}
+            text "/repo/src/a.ts" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" truncate=true shrink=true minW=0}
+          row {w=74 gap=5 align="center" justify="end" shrink=false}
+            text "300 ms" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
+            text "✓" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-faint" noWrap=true}

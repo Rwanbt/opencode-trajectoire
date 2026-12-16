@@ -10,7 +10,7 @@ import { chromium } from "playwright-core";
 import { PNG } from "pngjs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { TrajectoryStore, view } from "../../src/trajectory.js";
-import { scenario, T0 } from "../fixtures/scenario.js";
+import { replay, scenario, T0 } from "../fixtures/scenario.js";
 import { findAll, mount, toHtml } from "../rune/harness.js";
 
 const baselines = join(import.meta.dirname, "baselines");
@@ -50,7 +50,7 @@ async function render(state: {
   expand?: string;
 }) {
   const store = new TrajectoryStore();
-  for (const event of scenario({ finished: state.finished })) store.apply(event);
+  replay(store, scenario({ finished: state.finished }));
   const m = mount({
     theme: state.theme,
     now: 5_000_000,
@@ -59,19 +59,19 @@ async function render(state: {
       json: {
         output: {
           trace: view(store, (input as { sessionID: string }).sessionID),
-          now: T0 + 12_000,
+          now: T0 + 30_000,
         },
       },
     }),
   });
   m.panel({ width: state.width });
   await m.flush();
-  if (state.expand) {
-    const row = findAll(m.panel({ width: state.width }), (n) => n.props.key === state.expand)[0];
-    (row.props.onPress as () => void)();
+  for (const key of state.press ?? []) {
+    const node = findAll(m.panel({ width: state.width }), (n) => n.props.key === key)[0];
+    (node.props.onPress as () => void)();
   }
   const page = await browser.newPage({
-    viewport: { width: state.width, height: 400 },
+    viewport: { width: state.width, height: 900 },
     deviceScaleFactor: 1,
   });
   await page.setContent(toHtml(m.panel({ width: state.width }), state.theme, state.width));
@@ -85,7 +85,9 @@ const cases = [
   { name: "light-440", theme: "light", width: 440 },
   { name: "dark-340", theme: "dark", width: 340 },
   { name: "dark-440-running", theme: "dark", width: 440, finished: false },
-  { name: "dark-440-expanded", theme: "dark", width: 440, expand: "span-c2" },
+  { name: "dark-440-inspector", theme: "dark", width: 440, press: ["rec-c2"] },
+  { name: "dark-440-subagent", theme: "dark", width: 440, press: ["rec-sub:ses_child", "turn-2"] },
+  { name: "dark-440-errors", theme: "dark", width: 440, press: ["filter-errors", "duration-mode"] },
 ] as const;
 
 describe.skipIf(!executablePath)("Rune panel pixels", () => {

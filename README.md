@@ -9,13 +9,18 @@ et du harness DeepSeek, avec le style du panneau Contexte et d’[opencode-quota
   Aucune requête au modèle, rien n’est ajouté au contexte. Les traces sont gardées dans
   `~/.local/share/opencode-trajectoire/traces/` (ou `$OPENCODE_TRAJECTOIRE_DIR`), avec des aperçus
   tronqués à 140 caractères.
-- **Panneau Rune** (`rune/opencode-trajectoire`) : bouton **Trace** à côté de Contexte dans
-  l’en-tête de session, et panneau latéral **Trajectoire** :
-  - résumé (durée, étapes, outils, erreurs, tokens, coût) ;
-  - barre de composition du temps par catégorie (palette partagée avec Contexte) ;
-  - chronologie en cascade façon Langfuse, groupée par étape ; un clic déplie le détail,
-    l’erreur et les tokens ;
-  - liste des sous-agents.
+- **Panneau Rune** (`rune/opencode-trajectoire`) : bouton **Trace** dans l’en-tête de session et
+  panneau **Trajectoire**, inspiré de la vue Trajectory de DeepSeek Harness :
+  - registre groupé par **tour** (titre = demande de l’utilisateur), séparateurs **Requête #n**
+    (modèle, tokens, durée), colonne de rôle en toutes lettres (UTILISATEUR, RÉFLEXION, OUTIL,
+    PERMISSION, SOUS-AGENT, RÉPONSE) ;
+  - sous-agents imbriqués sous l’appel qui les lance, dépliables pour voir leurs propres actions ;
+  - **vue d’ensemble** cliquable (un bloc par action, largeur égale ou durées réelles) ;
+  - **inspecteur** sous l’action choisie : statut, tour, début, durée, tokens, coût, erreur,
+    entrée et sortie, avec navigation Précédent / Suivant ;
+  - filtres Tout / Outils / Erreurs / Sous-agents, repli des tours ;
+  - accessibilité : statut toujours écrit (✓ Réussi, ✕ Erreur…), chaque élément interactif a
+    un libellé et est focusable, texte de 10 px minimum, invites et réponses non tronquées.
 
 ## Installation locale
 
