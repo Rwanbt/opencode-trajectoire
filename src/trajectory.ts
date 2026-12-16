@@ -46,6 +46,8 @@ export type Span = {
   output?: string;
   tokens?: Tokens;
   cost?: number;
+  /** First streamed token of a model step: splits waiting (TTFT) from generation. */
+  firstToken?: number;
 };
 
 export type Trace = {
@@ -184,8 +186,21 @@ export function promptText(prompt: unknown): string {
 export function summarizeInput(_tool: string, input: unknown): string {
   if (!input || typeof input !== "object") return preview(input);
   const i = input as Record<string, unknown>;
+  const questions = Array.isArray(i.questions)
+    ? (i.questions[0] as { question?: unknown })
+    : undefined;
+  const code = typeof i.code === "string" ? i.code.split("\n").find((l) => l.trim()) : undefined;
   const pick =
-    i.command ?? i.description ?? i.filePath ?? i.path ?? i.pattern ?? i.url ?? i.query ?? i.prompt;
+    i.command ??
+    i.description ??
+    i.filePath ??
+    i.path ??
+    i.pattern ??
+    i.url ??
+    i.query ??
+    i.prompt ??
+    questions?.question ??
+    code;
   return preview(pick ?? input);
 }
 
@@ -203,9 +218,21 @@ export class TrajectoryStore {
     return this.traces.get(sessionId);
   }
 
+  /** Restores a saved trace, upgrading files written by earlier versions of the plugin. */
   load(trace: Trace) {
-    if (trace?.version === 1 && typeof trace.sessionId === "string")
-      this.traces.set(trace.sessionId, trace);
+    if (trace?.version !== 1 || typeof trace.sessionId !== "string") return;
+    if (!Array.isArray(trace.spans)) trace.spans = [];
+    if (!Array.isArray(trace.turns) || !trace.turns.length)
+      trace.turns = [
+        {
+          n: 1,
+          start: trace.start,
+          end: trace.status === "running" ? undefined : (trace.end ?? trace.updatedAt),
+        },
+      ];
+    for (const span of trace.spans) span.turn ??= 1;
+    trace.dropped ??= 0;
+    this.traces.set(trace.sessionId, trace);
   }
 
   children(sessionId: string): Trace[] {
@@ -252,6 +279,11 @@ export class TrajectoryStore {
     span.end = at;
     span.status = status;
     if (error) span.error = preview(error, 240);
+  }
+
+  private markFirstToken(trace: Trace, at: number) {
+    const step = this.find(trace, this.openStep.get(trace.sessionId) ?? "");
+    if (step && step.firstToken === undefined) step.firstToken = at;
   }
 
   setToolName(callId: string, name: string, sessionId?: string) {
@@ -417,6 +449,7 @@ export class TrajectoryStore {
         return true;
       }
       case "session.tool.input.started": {
+        this.markFirstToken(trace, at);
         const id = str(d.id);
         const name = str(d.name);
         if (id && name) this.toolNames.set(id, name);
@@ -456,6 +489,7 @@ export class TrajectoryStore {
         return true;
       }
       case "session.reasoning.started":
+        this.markFirstToken(trace, at);
         this.push(trace, {
           id: `think:${String(d.assistantMessageID)}:${String(d.ordinal ?? at)}`,
           kind: "reasoning",
@@ -478,6 +512,9 @@ export class TrajectoryStore {
         this.close(span, at, "ok");
         return true;
       }
+      case "session.text.started":
+        this.markFirstToken(trace, at);
+        return false;
       case "session.text.ended":
         this.push(trace, {
           id: `text:${String(d.assistantMessageID)}:${String(d.ordinal ?? at)}`,

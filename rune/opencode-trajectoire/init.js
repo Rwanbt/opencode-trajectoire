@@ -13,6 +13,7 @@ const badge = Object.freeze({ size: 10, weight: "medium", lineHeight: 14, tracki
 const RPC = "erwan.opencode-trajectoire";
 const ROLE = 92;
 const INSPECT_LINES = 12;
+const POLL_MS = 1500;
 
 // Every record says what it is in words, never by colour alone.
 const ROLES = {
@@ -80,7 +81,8 @@ module.exports = plugin.defineWindow((ctx) => {
   const changed = ctx.CreateSignal();
   const view = {
     filter: "all",
-    equal: true,
+    equal: false,
+    focusTurn: undefined,
     selected: undefined,
     folded: new Set(),
     openAgents: new Set(),
@@ -94,6 +96,8 @@ module.exports = plugin.defineWindow((ctx) => {
   });
   const fire = () => changed.Fire();
 
+  // The panel follows the session by itself: a cheap read every POLL_MS returns
+  // "unchanged" unless the server recorded something new since the last version.
   function read(s, force = false) {
     changed.Version();
     const key = `${s.serverId}\n${s.directory}\n${s.id}`;
@@ -104,22 +108,24 @@ module.exports = plugin.defineWindow((ctx) => {
     task.defer(async () => {
       if (disposed || entry !== cache) return;
       try {
-        const response = await server.RpcAsync(
-          RPC,
-          "trace",
-          { sessionID: s.id },
-          { server: s.serverId, directory: s.directory, timeout: 8 },
-        );
+        const input = { sessionID: s.id };
+        if (entry.data && entry.version !== undefined && !force) input.since = entry.version;
+        const response = await server.RpcAsync(RPC, "trace", input, {
+          server: s.serverId,
+          directory: s.directory,
+          timeout: 8,
+        });
         const data = response.json?.output;
         if (!response.ok || !data || !Number.isFinite(data.now)) throw new Error("trace");
-        entry.data = data.trace;
+        if (!data.unchanged) entry.data = data.trace;
+        entry.version = data.version;
         entry.offset = data.now - system.Now();
         entry.failed = false;
       } catch {
         entry.failed = true;
       }
       entry.busy = false;
-      entry.next = system.Now() + (entry.data?.status === "running" ? 2000 : 15000);
+      entry.next = system.Now() + POLL_MS;
       if (!disposed && entry === cache) fire();
     });
     return entry;
@@ -127,7 +133,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
   task.spawn(async () => {
     while (!disposed) {
-      await task.wait(2);
+      await task.wait(POLL_MS / 1000);
       if (!disposed && cache) fire();
     }
   });
@@ -281,15 +287,15 @@ module.exports = plugin.defineWindow((ctx) => {
       ),
       chip(
         "duration-mode",
-        view.equal ? "◷ Durées" : "◷ Durées réelles",
-        !view.equal,
+        view.equal ? "≡ Séquence" : "◷ Chronologie",
+        false,
         () => {
           view.equal = !view.equal;
           fire();
         },
         view.equal
-          ? "Vue d’ensemble à largeur égale ; activer les durées réelles"
-          : "Vue d’ensemble en durées réelles ; revenir à la largeur égale",
+          ? "Frise en séquence, une colonne par action ; passer en chronologie réelle"
+          : "Frise en chronologie réelle ; passer en séquence",
       ),
     ]);
   }
@@ -298,46 +304,256 @@ module.exports = plugin.defineWindow((ctx) => {
     return span.status === "error" ? "status-danger" : palette.cat(pal, span.category).dotHex;
   }
 
-  // Overview strip: one block per record, equal width or proportional to duration.
-  function overview(list, pal, width, now) {
-    if (!list.length) return [];
-    const weights = list.map((r) =>
-      view.equal ? 1 : Math.max(1, (r.span.end ?? now) - r.span.start),
-    );
-    const sum = weights.reduce((a, b) => a + b, 0);
-    const gap = list.length > 60 ? 0 : 1;
-    const usable = width - gap * (list.length - 1);
-    const blocks = list.map((r, i) => {
-      const selected = view.selected === r.span.id;
-      // A 2 px floor keeps instant records clickable; the rest is shared by weight, so the strip
-      // always fills the width exactly.
-      const w = 2 + (Math.max(0, usable - 2 * list.length) * weights[i]) / sum;
-      return ui.box({
-        key: `ov-${r.span.id}`,
+  // Timeline frieze modelled on DeepSeek Harness's overview (a Chrome Network-style plot):
+  // three named lanes (input, model, tools), one bar per record at its real start and
+  // duration, long idle pauses compressed, turn bands above, a time axis below.
+  // Bars are buttons: a click opens the record; a turn band focuses that turn.
+  const LANES = [
+    { id: "input", label: "Entrée", kinds: ["user", "permission", "skill", "compaction", "retry"] },
+    { id: "model", label: "Modèle", kinds: ["step"] },
+    { id: "tools", label: "Outils", kinds: ["tool", "shell", "subagent"] },
+  ];
+  const LABEL_W = 48;
+  const BAR_H = 8;
+  const LANE_H = 14;
+
+  function friseRecords(trace) {
+    const filter = FILTERS.find((x) => x.id === view.filter) || FILTERS[0];
+    return trace.spans
+      .filter((sp) => LANES.some((l) => l.kinds.includes(sp.kind)))
+      .filter((sp) => sp.kind === "step" || view.filter === "all" || filter.test(sp))
+      .sort((x, y) => x.start - y.start);
+  }
+
+  // Maps times to x. Pauses longer than IDLE_MS between busy periods shrink to GAP_PX,
+  // so a session left idle for an hour does not crush its records into a line.
+  function projection(spans, now, width) {
+    const IDLE_MS = 2000;
+    const GAP_PX = 6;
+    if (view.equal) {
+      const slot = width / Math.max(1, spans.length);
+      const index = new Map(spans.map((sp, i) => [sp.id, i]));
+      return {
+        x: (sp) => (index.get(sp.id) ?? 0) * slot,
+        w: () => Math.max(2, Math.min(slot - 1, 10)),
+        at: null,
+      };
+    }
+    const busy = [];
+    for (const sp of spans) {
+      const e = Math.max(sp.start + 1, sp.end ?? now);
+      const last = busy[busy.length - 1];
+      if (last && sp.start <= last.end + IDLE_MS) last.end = Math.max(last.end, e);
+      else busy.push({ start: sp.start, end: e });
+    }
+    const gaps = Math.max(0, busy.length - 1) * GAP_PX;
+    const total = busy.reduce((sum, r) => sum + (r.end - r.start), 0) || 1;
+    const scale = Math.max(0, width - gaps) / total;
+    const at = (t) => {
+      let x = 0;
+      for (const r of busy) {
+        if (t <= r.end) return x + Math.max(0, t - r.start) * scale;
+        x += (r.end - r.start) * scale + GAP_PX;
+      }
+      return Math.min(width, x - GAP_PX);
+    };
+    return {
+      x: (sp) => at(sp.start),
+      w: (sp) => Math.max(2, at(Math.max(sp.start + 1, sp.end ?? now)) - at(sp.start)),
+      at,
+      busy,
+    };
+  }
+
+  function laneRows(items, width) {
+    // Overlapping records (parallel calls) go to extra sub-rows instead of hiding each other.
+    const rows = [];
+    for (const it of items) {
+      // Bars widened to the 2 px minimum may touch their neighbour; that is not an overlap.
+      let row = rows.find((r) => r.cursor <= it.x + 3);
+      if (!row) {
+        row = { cursor: 0, cells: [] };
+        rows.push(row);
+      }
+      const x = Math.max(it.x, row.cursor);
+      if (x > row.cursor) row.cells.push(ui.box({ w: x - row.cursor, h: BAR_H }));
+      const w = Math.max(1, Math.min(it.w - (x - it.x), width - x));
+      if (w <= 0 || x >= width) continue;
+      row.cells.push(it.node(w));
+      row.cursor = x + w;
+    }
+    return rows.length ? rows : [{ cells: [] }];
+  }
+
+  function frise(trace, pal, width, now) {
+    const spans = friseRecords(trace);
+    if (!spans.length) return [];
+    const plotW = Math.max(40, width - LABEL_W - 6);
+    const proj = projection(spans, now, plotW);
+    const focus = view.focusTurn;
+    const color = (sp) => {
+      if (sp.status === "error") return palette.hex(pal.danger);
+      if (sp.kind === "step") return palette.cat(pal, "agents").dotHex;
+      if (sp.kind === "user") return palette.hex(pal.accent);
+      if (sp.kind === "permission") return palette.hex(pal.warning);
+      return palette.cat(pal, sp.category).dotHex;
+    };
+    const dim = (hex) => palette.hex(palette.mix(pal.layer1, parse(hex), 0.28));
+    const bar = (sp) => (w) => {
+      const selected = view.selected === sp.id;
+      const faded = focus !== undefined && sp.turn !== focus;
+      const fill = faded ? dim(color(sp)) : color(sp);
+      const dur = isInstant(sp) ? "instantané" : ms((sp.end ?? now) - sp.start);
+      const label = `${ROLES[sp.kind] || sp.kind} ${title(sp)} · ${dur} · ${STATUS[sp.status].word}`;
+      const props = {
+        key: `fr-${sp.id}`,
         role: "button",
-        focusable: list.length <= 60,
+        focusable: true,
         w,
-        h: selected ? 14 : 10,
-        radius: 2,
-        fill: tone(pal, r.span),
+        h: BAR_H,
+        radius: 1.5,
+        fill,
         border: selected ? "text-chrome" : undefined,
         borderWidth: selected ? 1 : 0,
-        label: `${ROLES[r.span.kind] || r.span.kind} ${title(r.span)}, ${STATUS[r.span.status].word}`,
-        help: `${title(r.span)} · ${isInstant(r.span) ? "instantané" : ms((r.span.end ?? now) - r.span.start)}`,
-        onPress: () => {
-          view.selected = r.span.id;
-          view.folded.delete(r.turn);
-          fire();
-        },
-      });
+        label,
+        help: `${label}\n+${ms(sp.start - trace.start)}${sp.firstToken ? ` · 1er token après ${ms(sp.firstToken - sp.start)}` : ""}`,
+        onPress: () => select(trace, sp),
+      };
+      // A model request shows its wait before the first token lighter, like DeepSeek's TTFT split.
+      if (sp.kind === "step" && sp.firstToken && !faded) {
+        const ttft = Math.min(
+          w - 1,
+          Math.max(1, (w * (sp.firstToken - sp.start)) / Math.max(1, (sp.end ?? now) - sp.start)),
+        );
+        return ui.row(props, [
+          ui.box({ w: ttft, h: BAR_H, fill: dim(fill) }),
+          ui.box({ w: Math.max(1, w - ttft), h: BAR_H, fill }),
+        ]);
+      }
+      return ui.box(props);
+    };
+    const lanes = LANES.map((lane) => {
+      const items = spans
+        .filter((sp) => lane.kinds.includes(sp.kind))
+        .map((sp) => ({ x: proj.x(sp), w: proj.w(sp), node: bar(sp) }));
+      const rows = laneRows(items, plotW);
+      return ui.row({ w: "full", gap: 6, align: "start" }, [
+        ui.row({ w: LABEL_W, h: LANE_H, align: "center", justify: "end", shrink: false }, [
+          ui.text(lane.label, micro, { color: "text-muted", noWrap: true }),
+        ]),
+        ui.col(
+          { w: plotW, gap: 2, pt: 3, pb: 3, shrink: false },
+          rows.map((r) => ui.row({ w: plotW, h: BAR_H, gap: 0 }, r.cells)),
+        ),
+      ]);
     });
-    return [
-      ui.row({ w: "full", justify: "between", align: "center" }, [
-        ui.text("Vue d’ensemble", sub, { color: "text-muted" }),
-        ui.text(view.equal ? "largeur égale" : "durées réelles", micro, { color: "text-faint" }),
+    // Turn bands: where each turn sits on the plot, clickable to focus it.
+    const bands = [];
+    let cursor = 0;
+    for (const turn of trace.turns) {
+      const own = spans.filter((sp) => sp.turn === turn.n);
+      if (!own.length) continue;
+      const x0 = Math.min(...own.map(proj.x));
+      const x1 = Math.max(...own.map((sp) => proj.x(sp) + proj.w(sp)));
+      if (x0 > cursor) bands.push(ui.box({ w: x0 - cursor, h: 18 }));
+      const w = Math.max(14, x1 - Math.max(x0, cursor));
+      const active = focus === turn.n;
+      bands.push(
+        ui.row(
+          {
+            key: `band-${turn.n}`,
+            role: "button",
+            focusable: true,
+            w,
+            h: 18,
+            px: 4,
+            radius: 3,
+            align: "center",
+            fill: active ? "surface-3" : "surface-2",
+            border: active ? "text-muted" : "border-weak",
+            borderWidth: 0.5,
+            hover: "surface-hover",
+            label: active
+              ? `Tour ${turn.n} isolé ; afficher tous les tours`
+              : `Isoler le tour ${turn.n}`,
+            help: turn.prompt || `Tour ${turn.n}`,
+            selected: active,
+            onPress: () => {
+              view.focusTurn = active ? undefined : turn.n;
+              view.folded.delete(turn.n);
+              fire();
+            },
+          },
+          [
+            ui.text(w > 40 ? `Tour ${turn.n}` : `T${turn.n}`, micro, {
+              color: active ? "text-chrome" : "text-muted",
+              noWrap: true,
+              truncate: true,
+              shrink: true,
+              minW: 0,
+            }),
+          ],
+        ),
+      );
+      cursor = Math.max(x0, cursor) + w;
+    }
+    const last = Math.max(...spans.map((sp) => sp.end ?? now));
+    const axis = ui.row({ w: "full", gap: 6, align: "center" }, [
+      ui.box({ w: LABEL_W, shrink: false }),
+      ui.row({ w: plotW, justify: "between", align: "center", shrink: false }, [
+        ui.text("0 s", micro, { color: "text-faint" }),
+        ui.text(
+          view.equal ? "ordre des actions" : proj.busy.length > 1 ? "pauses compressées" : "",
+          micro,
+          { color: "text-faint" },
+        ),
+        ui.text(ms(last - trace.start), micro, { color: "text-faint" }),
       ]),
-      ui.row({ w: width, h: 16, gap, align: "center" }, blocks),
+    ]);
+    return [
+      ui.col(
+        {
+          key: "frise",
+          w: "full",
+          gap: 2,
+          radius: 6,
+          fill: "surface-1",
+          border: "border-weak",
+          borderWidth: 0.5,
+          pt: 6,
+          pb: 6,
+          pr: 6,
+          label: "Frise chronologique de la session",
+        },
+        [
+          ui.row({ w: "full", gap: 6, align: "center" }, [
+            ui.row({ w: LABEL_W, justify: "end", shrink: false }, [
+              ui.text("Tours", micro, { color: "text-faint" }),
+            ]),
+            ui.row({ w: plotW, h: 18, gap: 0, align: "center", shrink: false }, bands),
+          ]),
+          ...lanes,
+          axis,
+        ],
+      ),
     ];
+  }
+
+  function parse(hex) {
+    const h = hex.slice(1);
+    return {
+      r: parseInt(h.slice(0, 2), 16),
+      g: parseInt(h.slice(2, 4), 16),
+      b: parseInt(h.slice(4, 6), 16),
+      a: 255,
+    };
+  }
+
+  function select(trace, sp) {
+    view.selected =
+      sp.kind === "step" ? (trace.spans.find((x) => x.stepId === sp.id)?.id ?? sp.id) : sp.id;
+    view.folded.delete(sp.turn);
+    fire();
   }
 
   function field(label, value, color) {
@@ -441,10 +657,7 @@ module.exports = plugin.defineWindow((ctx) => {
     ];
     if (child)
       meta.push(
-        field(
-          "Sous-agent",
-          (trace.children.find((c) => c.sessionId === child) || {}).agent || child,
-        ),
+        field("Sous-agent", trace.children.find((c) => c.sessionId === child)?.agent || child),
       );
     if (span.tokens)
       meta.push(
@@ -598,13 +811,17 @@ module.exports = plugin.defineWindow((ctx) => {
   }
 
   function stepSeparator(step, index, now) {
-    const tokens = step.tokens ? ` · ${count(tokenSum(step.tokens))} tokens` : "";
+    // Context read vs tokens generated, like a request's usage in DeepSeek's ledger.
+    const tokens = step.tokens
+      ? ` · ${count(step.tokens.input + step.tokens.cacheRead + step.tokens.cacheWrite)} lus · ${count(step.tokens.output + step.tokens.reasoning)} générés`
+      : "";
+    const ttft = step.firstToken ? ` · 1er token ${ms(step.firstToken - step.start)}` : "";
     const time = step.status === "running" ? "en cours" : ms((step.end ?? now) - step.start);
     return ui.row({ w: "full", h: 22, px: 10, gap: 8, align: "center", fill: "bg-base" }, [
       ui.box({ w: ROLE, shrink: false }, [
         ui.text(`REQUÊTE #${index}`, badge, { color: "text-faint", noWrap: true }),
       ]),
-      ui.text(`${step.name}${tokens}`, micro, {
+      ui.text(`${step.name}${tokens}${ttft}`, micro, {
         color: "text-faint",
         truncate: true,
         shrink: true,
@@ -622,6 +839,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const out = [];
     const steps = trace.spans.filter((s) => s.kind === "step");
     for (const turn of trace.turns) {
+      if (view.focusTurn !== undefined && turn.n !== view.focusTurn) continue;
       const rows = list.filter((r) => r.turn === turn.n);
       const all = trace.spans.filter((s) => s.turn === turn.n && s.kind !== "step");
       if (!rows.length && view.filter !== "all") continue;
@@ -793,7 +1011,7 @@ module.exports = plugin.defineWindow((ctx) => {
       );
       top.push(toolbar(trace));
       const list = records(trace);
-      top.push(...overview(list, pal, width, now));
+      top.push(...frise(trace, pal, width, now));
       const rows = ledger(list, trace, pal, now);
       if (trace.dropped)
         rows.unshift(

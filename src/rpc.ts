@@ -26,16 +26,43 @@ function schema<T>(check: (value: unknown) => string | null): Schema<T> {
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-export type TraceInput = { sessionID: string };
-export type TraceOutput = { trace: TraceView | null; now: number };
+/** `since` is the updatedAt the client already has; an unchanged trace is not sent again. */
+export type TraceInput = { sessionID: string; since?: number };
+export type TraceOutput = {
+  trace: TraceView | null;
+  now: number;
+  /** Latest update of the trace or its subagents; pass it back as `since`. */
+  version: number;
+  unchanged?: boolean;
+};
+
+/** Health of the server plugin, to tell "not loaded" from "loaded but deaf". */
+export type StatsOutput = {
+  loadedAt: number;
+  events: number;
+  recorded: number;
+  lastEvent?: { type: string; at: number };
+  sessions: number;
+  subscription: "open" | "closed" | "failed";
+  failures?: number;
+  error?: string;
+};
 
 export const TrajectoireRpc = {
   id: TRAJECTOIRE_RPC_ID,
   events: {},
   methods: {
+    stats: {
+      input: schema<Record<string, never>>((v) => (isObject(v) ? null : "input must be an object")),
+      output: schema<StatsOutput>((v) => (isObject(v) ? null : "output must be an object")),
+    },
     trace: {
       input: schema<TraceInput>((v) =>
-        isObject(v) && typeof v.sessionID === "string" ? null : "expected sessionID string",
+        !isObject(v) || typeof v.sessionID !== "string"
+          ? "expected sessionID string"
+          : v.since !== undefined && typeof v.since !== "number"
+            ? "since must be a number"
+            : null,
       ),
       output: schema<TraceOutput>((v) => (isObject(v) ? null : "output must be an object")),
     },

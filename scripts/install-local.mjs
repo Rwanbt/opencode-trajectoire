@@ -55,3 +55,26 @@ console.log(
   config,
   "\nRestart OpenCode and Rune.",
 );
+
+// Restarting Rune does not restart the OpenCode service that runs server plugins. Ask the
+// running service to reload the given project directories so the new plugin loads now.
+const stateDir = env.XDG_STATE_HOME || join(homedir(), ".local", "state");
+const servicePath = join(stateDir, "opencode", "service.json");
+if (existsSync(servicePath)) {
+  const service = JSON.parse(readFileSync(servicePath, "utf8"));
+  const auth = `Basic ${Buffer.from(`opencode:${service.password}`).toString("base64")}`;
+  for (const directory of values.reload ?? [process.cwd()]) {
+    const url = `${service.url}/api/location/reload?location[directory]=${encodeURIComponent(resolve(directory))}`;
+    try {
+      const res = await fetch(url, { method: "POST", headers: { authorization: auth } });
+      console.log("Reloaded OpenCode for", resolve(directory), res.status);
+    } catch (error) {
+      console.log(
+        "Could not reload",
+        resolve(directory),
+        "- restart the OpenCode service.",
+        error.message,
+      );
+    }
+  }
+} else console.log("OpenCode service not running; it will load the plugin at next start.");

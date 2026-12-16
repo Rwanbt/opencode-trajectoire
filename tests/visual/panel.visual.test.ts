@@ -2,8 +2,7 @@
  * Pixel regression of the Rune panel: the render tree is laid out as HTML in a pinned headless
  * Chromium and compared with committed PNG baselines. UPDATE_VISUAL=1 rewrites the baselines.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import pixelmatch from "pixelmatch";
 import { chromium } from "playwright-core";
@@ -12,24 +11,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { TrajectoryStore, view } from "../../src/trajectory.js";
 import { replay, scenario, T0 } from "../fixtures/scenario.js";
 import { findAll, mount, toHtml } from "../rune/harness.js";
+import { headlessShell } from "./chromium.js";
 
 const baselines = join(import.meta.dirname, "baselines");
 const output = join(import.meta.dirname, "..", "..", "test-results", "visual");
-
-function headlessShell(): string | undefined {
-  if (process.env.TRAJECTOIRE_CHROMIUM) return process.env.TRAJECTOIRE_CHROMIUM;
-  const cache = join(homedir(), ".cache", "ms-playwright");
-  if (!existsSync(cache)) return undefined;
-  for (const dir of readdirSync(cache)
-    .filter((d) => d.startsWith("chromium_headless_shell"))
-    .sort()
-    .reverse())
-    for (const sub of readdirSync(join(cache, dir))) {
-      const bin = join(cache, dir, sub, "chrome-headless-shell");
-      if (existsSync(bin)) return bin;
-    }
-  return undefined;
-}
 
 const executablePath = headlessShell();
 let browser: Awaited<ReturnType<typeof chromium.launch>>;
@@ -87,7 +72,9 @@ const cases = [
   { name: "dark-440-running", theme: "dark", width: 440, finished: false },
   { name: "dark-440-inspector", theme: "dark", width: 440, press: ["rec-c2"] },
   { name: "dark-440-subagent", theme: "dark", width: 440, press: ["rec-sub:ses_child", "turn-2"] },
-  { name: "dark-440-errors", theme: "dark", width: 440, press: ["filter-errors", "duration-mode"] },
+  { name: "dark-440-errors", theme: "dark", width: 440, press: ["filter-errors"] },
+  { name: "dark-440-sequence", theme: "dark", width: 440, press: ["duration-mode"] },
+  { name: "dark-440-turn2", theme: "dark", width: 440, press: ["band-2"] },
 ] as const;
 
 describe.skipIf(!executablePath)("Rune panel pixels", () => {

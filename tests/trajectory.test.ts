@@ -147,6 +147,39 @@ describe("TrajectoryStore", () => {
     expect(store.get(S)!.dropped).toBe(10);
   });
 
+  it("upgrades a trace saved by an older version before recording into it", () => {
+    const store = new TrajectoryStore();
+    const old = {
+      version: 1,
+      sessionId: S,
+      status: "idle",
+      start: 0,
+      updatedAt: 5,
+      spans: [
+        { id: "a", kind: "tool", name: "read", category: "files", status: "ok", start: 1, end: 2 },
+      ],
+      dropped: 0,
+      totals: {
+        cost: 0,
+        tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
+        steps: 0,
+        tools: 1,
+        errors: 0,
+      },
+    };
+    store.load(JSON.parse(JSON.stringify(old)));
+    store.apply(ev("session.execution.started", 10, { sessionID: S }));
+    store.apply(
+      ev("session.tool.called", 11, { sessionID: S, assistantMessageID: "m", id: "b", input: {} }),
+    );
+    const trace = store.get(S)!;
+    expect(trace.turns.map((x) => x.n)).toEqual([1, 2]);
+    expect(trace.spans.map((x) => [x.id, x.turn])).toEqual([
+      ["a", 1],
+      ["b", 2],
+    ]);
+  });
+
   it("ignores events without a session", () => {
     expect(new TrajectoryStore().apply({ type: "config.updated", data: {} })).toBeUndefined();
   });

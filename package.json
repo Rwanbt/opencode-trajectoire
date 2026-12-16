@@ -24,7 +24,8 @@
     "check": "biome check .",
     "verify": "pnpm run check && pnpm run typecheck && pnpm test && pnpm run build",
     "test:visual": "vitest run tests/visual",
-    "test:visual:update": "UPDATE_VISUAL=1 vitest run tests/visual"
+    "test:visual:update": "UPDATE_VISUAL=1 vitest run tests/visual",
+    "test:live": "LIVE=1 vitest run tests/live"
   },
   "keywords": [
     "opencode",

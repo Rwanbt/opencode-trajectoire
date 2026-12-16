@@ -19,23 +19,69 @@ col {w="full" h="full" pt=6}
       spacer
       row {key="fold-turns" role="button" focusable=true h=26 px=9 radius=6 align="center" border="border-weak" borderWidth=0.5 hover="surface-hover" press="surface-press" label="Replier tous les tours" help="Replier tous les tours" selected=false onPress}
         text "⊟ Tours" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" noWrap=true}
-      row {key="duration-mode" role="button" focusable=true h=26 px=9 radius=6 align="center" border="border-weak" borderWidth=0.5 hover="surface-hover" press="surface-press" label="Vue d’ensemble à largeur égale ; activer les durées réelles" help="Vue d’ensemble à largeur égale ; activer les durées réelles" selected=false onPress}
-        text "◷ Durées" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" noWrap=true}
-    row {w="full" justify="between" align="center"}
-      text "Vue d’ensemble" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted"}
-      text "largeur égale" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint"}
-    row {w=408 h=16 gap=1 align="center"}
-      box {key="ov-user:1800000000050:0" role="button" focusable=true w=36.18181818181818 h=10 radius=2 fill="#313130ff" borderWidth=0 label="UTILISATEUR Le build casse, trouve pourquoi et corrige., Réussi" help="Le build casse, trouve pourquoi et corrige. · instantané" onPress}
-      box {key="ov-think:m1:0" role="button" focusable=true w=36.18181818181818 h=10 radius=2 fill="#a76f1eff" borderWidth=0 label="RÉFLEXION Lire la config puis lancer le build, Réussi" help="Lire la config puis lancer le build · 1.2 s" onPress}
-      box {key="ov-c1" role="button" focusable=true w=36.18181818181818 h=10 radius=2 fill="#2a879aff" borderWidth=0 label="OUTIL read, Réussi" help="read · 200 ms" onPress}
-      box {key="ov-perm:p1" role="button" focusable=true w=36.18181818181818 h=10 radius=2 fill="#b7791fff" borderWidth=0 label="PERMISSION pnpm build · once, Réussi" help="pnpm build · once · 950 ms" onPress}
-      box {key="ov-c2" role="button" focusable=true w=36.18181818181818 h=14 radius=2 fill="status-danger" border="text-chrome" borderWidth=1 label="OUTIL bash, Erreur" help="bash · 4.0 s" onPress}
-      box {key="ov-c3" role="button" focusable=true w=36.18181818181818 h=10 radius=2 fill="#704db0ff" borderWidth=0 label="OUTIL task, Réussi" help="task · 1.7 s" onPress}
-      box {key="ov-sub:ses_child" role="button" focusable=true w=36.18181818181818 h=10 radius=2 fill="#704db0ff" borderWidth=0 label="SOUS-AGENT explore, Réussi" help="explore · 1.5 s" onPress}
-      box {key="ov-c4" role="button" focusable=true w=36.18181818181818 h=10 radius=2 fill="#297e90ff" borderWidth=0 label="OUTIL github_get_issue, Réussi" help="github_get_issue · 600 ms" onPress}
-      box {key="ov-text:m2:0" role="button" focusable=true w=36.18181818181818 h=10 radius=2 fill="#313130ff" borderWidth=0 label="RÉPONSE Le build échoue sur deux erreurs de type., Réussi" help="Le build échoue sur deux erreurs de type. · instantané" onPress}
-      box {key="ov-user:1800000020000:11" role="button" focusable=true w=36.18181818181818 h=10 radius=2 fill="#313130ff" borderWidth=0 label="UTILISATEUR Merci, corrige les deux erreurs., Réussi" help="Merci, corrige les deux erreurs. · instantané" onPress}
-      box {key="ov-c5" role="button" focusable=true w=36.18181818181818 h=10 radius=2 fill="#2a879aff" borderWidth=0 label="OUTIL edit, Réussi" help="edit · 300 ms" onPress}
+      row {key="duration-mode" role="button" focusable=true h=26 px=9 radius=6 align="center" border="border-weak" borderWidth=0.5 hover="surface-hover" press="surface-press" label="Frise en chronologie réelle ; passer en séquence" help="Frise en chronologie réelle ; passer en séquence" selected=false onPress}
+        text "◷ Chronologie" {size=12 weight="regular" lineHeight=16 tracking=-0.02 color="text-muted" noWrap=true}
+    col {key="frise" w="full" gap=2 radius=6 fill="surface-1" border="border-weak" borderWidth=0.5 pt=6 pb=6 pr=6 label="Frise chronologique de la session"}
+      row {w="full" gap=6 align="center"}
+        row {w=48 justify="end" shrink=false}
+          text "Tours" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint"}
+        row {w=354 h=18 gap=0 align="center" shrink=false}
+          row {key="band-1" role="button" focusable=true w=318.87866108786613 h=18 px=4 radius=3 align="center" fill="surface-2" border="border-weak" borderWidth=0.5 hover="surface-hover" label="Isoler le tour 1" help="Le build casse, trouve pourquoi et corrige." selected=false onPress}
+            text "Tour 1" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-muted" noWrap=true truncate=true shrink=true minW=0}
+          box {w=6 h=18}
+          row {key="band-2" role="button" focusable=true w=29.121338912133865 h=18 px=4 radius=3 align="center" fill="surface-2" border="border-weak" borderWidth=0.5 hover="surface-hover" label="Isoler le tour 2" help="Merci, corrige les deux erreurs." selected=false onPress}
+            text "T2" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-muted" noWrap=true truncate=true shrink=true minW=0}
+      row {w="full" gap=6 align="start"}
+        row {w=48 h=14 align="center" justify="end" shrink=false}
+          text "Entrée" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-muted" noWrap=true}
+        col {w=354 gap=2 pt=3 pb=3 shrink=false}
+          row {w=354 h=8 gap=0}
+            box {key="fr-user:1800000000050:0" role="button" focusable=true w=2 h=8 radius=1.5 fill="#d9762fff" borderWidth=0 label="UTILISATEUR Le build casse, trouve pourquoi et corrige. · instantané · Réussi" help="UTILISATEUR Le build casse, trouve pourquoi et corrige. · instantané · Réussi\n+50 ms" onPress}
+            box {w=56.24267782426779 h=8}
+            box {key="fr-perm:p1" role="button" focusable=true w=27.6652719665272 h=8 radius=1.5 fill="#b7791fff" borderWidth=0 label="PERMISSION pnpm build · once · 950 ms · Réussi" help="PERMISSION pnpm build · once · 950 ms · Réussi\n+2.0 s" onPress}
+            box {w=238.97071129707115 h=8}
+            box {key="fr-user:1800000020000:11" role="button" focusable=true w=2 h=8 radius=1.5 fill="#d9762fff" borderWidth=0 label="UTILISATEUR Merci, corrige les deux erreurs. · instantané · Réussi" help="UTILISATEUR Merci, corrige les deux erreurs. · instantané · Réussi\n+20 s" onPress}
+      row {w="full" gap=6 align="start"}
+        row {w=48 h=14 align="center" justify="end" shrink=false}
+          text "Modèle" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-muted" noWrap=true}
+        col {w=354 gap=2 pt=3 pb=3 shrink=false}
+          row {w=354 h=8 gap=0}
+            box {w=4.368200836820084 h=8}
+            row {key="fr-step:m1:1800000000200" role="button" focusable=true w=203.84937238493725 h=8 radius=1.5 fill="#704db0ff" borderWidth=0 label="REQUÊTE tool-calls · 7.0 s · Réussi" help="REQUÊTE tool-calls · 7.0 s · Réussi\n+200 ms · 1er token après 100 ms" onPress}
+              box {w=2.9121338912133896 h=8 fill="#d0c7e2ff"}
+              box {w=200.93723849372387 h=8 fill="#704db0ff"}
+            box {w=2.9121338912133865 h=8}
+            row {key="fr-step:m2:1800000007300" role="button" focusable=true w=107.74895397489541 h=8 radius=1.5 fill="#704db0ff" borderWidth=0 label="REQUÊTE stop · 3.7 s · Réussi" help="REQUÊTE stop · 3.7 s · Réussi\n+7.3 s · 1er token après 100 ms" onPress}
+              box {w=2.9121338912133896 h=8 fill="#d0c7e2ff"}
+              box {w=104.83682008368203 h=8 fill="#704db0ff"}
+            box {w=8.912133891213387 h=8}
+            row {key="fr-step:m3:1800000020100" role="button" focusable=true w=26.20920502092048 h=8 radius=1.5 fill="#704db0ff" borderWidth=0 label="REQUÊTE stop · 900 ms · Réussi" help="REQUÊTE stop · 900 ms · Réussi\n+20 s · 1er token après 100 ms" onPress}
+              box {w=2.912133891213387 h=8 fill="#d0c7e2ff"}
+              box {w=23.297071129707092 h=8 fill="#704db0ff"}
+      row {w="full" gap=6 align="start"}
+        row {w=48 h=14 align="center" justify="end" shrink=false}
+          text "Outils" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-muted" noWrap=true}
+        col {w=354 gap=2 pt=3 pb=3 shrink=false}
+          row {w=354 h=8 gap=0}
+            box {w=48.05020920502092 h=8}
+            box {key="fr-c1" role="button" focusable=true w=5.82426778242678 h=8 radius=1.5 fill="#2a879aff" borderWidth=0 label="OUTIL read · 200 ms · Réussi" help="OUTIL read · 200 ms · Réussi\n+1.7 s" onPress}
+            box {w=34.945606694560674 h=8}
+            box {key="fr-c2" role="button" focusable=true w=116.48535564853557 h=8 radius=1.5 fill="#c53030ff" border="text-chrome" borderWidth=1 label="OUTIL bash · 4.0 s · Erreur" help="OUTIL bash · 4.0 s · Erreur\n+3.1 s" onPress}
+            box {w=11.648535564853546 h=8}
+            box {key="fr-c3" role="button" focusable=true w=49.50627615062763 h=8 radius=1.5 fill="#704db0ff" borderWidth=0 label="OUTIL task · 1.7 s · Réussi" help="OUTIL task · 1.7 s · Réussi\n+7.5 s" onPress}
+            box {w=5.824267782426773 h=8}
+            box {key="fr-c4" role="button" focusable=true w=17.47280334728032 h=8 radius=1.5 fill="#297e90ff" borderWidth=0 label="OUTIL github_get_issue · 600 ms · Réussi" help="OUTIL github_get_issue · 600 ms · Réussi\n+9.4 s" onPress}
+            box {w=43.85774058577408 h=8}
+            box {key="fr-c5" role="button" focusable=true w=8.73640167364016 h=8 radius=1.5 fill="#2a879aff" borderWidth=0 label="OUTIL edit · 300 ms · Réussi" help="OUTIL edit · 300 ms · Réussi\n+20 s" onPress}
+          row {w=354 h=8 gap=0}
+            box {w=219.86610878661088 h=8}
+            box {key="fr-sub:ses_child" role="button" focusable=true w=43.682008368200854 h=8 radius=1.5 fill="#704db0ff" borderWidth=0 label="SOUS-AGENT explore · 1.5 s · Réussi" help="SOUS-AGENT explore · 1.5 s · Réussi\n+7.6 s" onPress}
+      row {w="full" gap=6 align="center"}
+        box {w=48 shrink=false}
+        row {w=354 justify="between" align="center" shrink=false}
+          text "0 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint"}
+          text "pauses compressées" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint"}
+          text "21 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint"}
   box {w="full" h=0.5 fill="border-weak"}
   col {w="full" grow=1 minH=0 scrollY=true}
     col {w="full" px=16 pt=10 pb=18 gap=8}
@@ -62,7 +108,7 @@ col {w="full" h="full" pt=6}
         row {w="full" h=22 px=10 gap=8 align="center" fill="bg-base"}
           box {w=92 shrink=false}
             text "REQUÊTE #1" {size=10 weight="medium" lineHeight=14 tracking=0.6 color="text-faint" noWrap=true}
-          text "claude-opus · 13 k tokens" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true shrink=true minW=0}
+          text "claude-opus · 21 k lus · 1.1 k générés · 1er token 100 ms" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true shrink=true minW=0}
           spacer
           text "7.0 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
         box {w="full" h=0.5 fill="border-weak"}
@@ -158,7 +204,7 @@ col {w="full" h="full" pt=6}
         row {w="full" h=22 px=10 gap=8 align="center" fill="bg-base"}
           box {w=92 shrink=false}
             text "REQUÊTE #2" {size=10 weight="medium" lineHeight=14 tracking=0.6 color="text-faint" noWrap=true}
-          text "claude-opus · 15 k tokens" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true shrink=true minW=0}
+          text "claude-opus · 25 k lus · 600 générés · 1er token 100 ms" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true shrink=true minW=0}
           spacer
           text "3.7 s" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
         box {w="full" h=0.5 fill="border-weak"}
@@ -236,7 +282,7 @@ col {w="full" h="full" pt=6}
         row {w="full" h=22 px=10 gap=8 align="center" fill="bg-base"}
           box {w=92 shrink=false}
             text "REQUÊTE #3" {size=10 weight="medium" lineHeight=14 tracking=0.6 color="text-faint" noWrap=true}
-          text "claude-opus · 15 k tokens" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true shrink=true minW=0}
+          text "claude-opus · 29 k lus · 100 générés · 1er token 100 ms" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" truncate=true shrink=true minW=0}
           spacer
           text "900 ms" {size=11 lineHeight=14 tracking=0.02 tabular=true color="text-faint" noWrap=true}
         box {w="full" h=0.5 fill="border-weak"}

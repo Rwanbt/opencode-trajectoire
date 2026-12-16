@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import plugin from "../src/plugin.js";
-import type { TraceOutput } from "../src/rpc.js";
+import type { StatsOutput, TraceOutput } from "../src/rpc.js";
+import { TrajectoryStore } from "../src/trajectory.js";
 import { PARENT, scenario, T0 } from "./fixtures/scenario.js";
 
 type Hook = (event: Record<string, unknown>) => void;
@@ -11,7 +12,12 @@ type Hook = (event: Record<string, unknown>) => void;
 /** A fake OpenCode plugin context: the bus replays the scenario, then waits for abort. */
 function fakeContext(events: unknown[]) {
   const hooks = new Map<string, Hook>();
-  let handlers: { trace: (input: { sessionID: string }) => Promise<TraceOutput> } | undefined;
+  let handlers:
+    | {
+        trace: (input: { sessionID: string; since?: number }) => Promise<TraceOutput>;
+        stats: (input: object) => Promise<StatsOutput>;
+      }
+    | undefined;
   let drained!: () => void;
   const done = new Promise<void>((resolve) => {
     drained = resolve;
@@ -149,6 +155,47 @@ describe("server plugin", () => {
     const before = await first.rpc().trace({ sessionID: PARENT });
     const after = await second.rpc().trace({ sessionID: PARENT });
     expect(after.trace).toEqual(before.trace);
+  });
+
+  it("keeps listening after an event that throws, and reports it in stats", async () => {
+    const events = [
+      { type: "session.created", created: 1, data: { sessionID: PARENT } },
+      ...scenario(),
+    ];
+    const fake = fakeContext(events);
+    const original = TrajectoryStore.prototype.apply;
+    let thrown = false;
+    TrajectoryStore.prototype.apply = function (event) {
+      if (!thrown) {
+        thrown = true;
+        throw new Error("boom");
+      }
+      return original.call(this, event);
+    };
+    try {
+      await plugin.setup(fake.ctx as never);
+      await fake.done;
+    } finally {
+      TrajectoryStore.prototype.apply = original;
+    }
+    const stats = await fake.rpc().stats({});
+    expect(stats).toMatchObject({ failures: 1, error: "boom", subscription: "open" });
+    expect((await fake.rpc().trace({ sessionID: PARENT })).trace?.totals.tools).toBe(5);
+  });
+
+  it("answers unchanged while nothing new was recorded", async () => {
+    const fake = fakeContext(scenario());
+    await plugin.setup(fake.ctx as never);
+    await fake.done;
+    const first = await fake.rpc().trace({ sessionID: PARENT });
+    expect(first.version).toBe(T0 + 21_100);
+    expect(await fake.rpc().trace({ sessionID: PARENT, since: first.version })).toMatchObject({
+      trace: null,
+      unchanged: true,
+    });
+    expect(
+      (await fake.rpc().trace({ sessionID: PARENT, since: first.version - 1 })).trace,
+    ).not.toBeNull();
   });
 
   it("returns null for an unknown session", async () => {

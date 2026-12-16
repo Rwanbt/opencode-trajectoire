@@ -26,10 +26,15 @@ et du harness DeepSeek, avec le style du panneau Contexte et d’[opencode-quota
 
 ```sh
 pnpm install && pnpm build
-node scripts/install-local.mjs            # --profile <dossier Rune> --config <opencode.jsonc>
+node scripts/install-local.mjs --reload /chemin/du/projet   # --profile, --config
 ```
 
-Redémarrez OpenCode et Rune, puis activez « OpenCode Trajectoire ».
+Le script recharge le service OpenCode pour les dossiers passés à `--reload` (le dossier courant
+par défaut) : redémarrer Rune seul ne recharge pas les plugins serveur. Activez ensuite
+« OpenCode Trajectoire » dans Rune.
+
+Vérification sur le service réel : `LIVE_SESSION=ses_… LIVE_DIRECTORY=/chemin pnpm test:live`
+appelle le vrai RPC et rend la vraie trajectoire dans `test-results/live/`.
 
 ## Développement
 

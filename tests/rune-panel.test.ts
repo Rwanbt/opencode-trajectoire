@@ -6,17 +6,23 @@ import { findAll, mount, type Node, serialize, texts } from "./rune/harness.js";
 function server(finished = true) {
   const store = new TrajectoryStore();
   replay(store, scenario({ finished }));
-  return async (_method: string, input: unknown) => ({
-    ok: true,
-    json: {
-      output: JSON.parse(
-        JSON.stringify({
-          trace: view(store, (input as { sessionID: string }).sessionID),
-          now: T0 + 30_000,
-        }),
-      ),
-    },
-  });
+  const version = store.get(PARENT)?.updatedAt ?? 0;
+  return async (_method: string, input: unknown) => {
+    const { sessionID, since } = input as { sessionID: string; since?: number };
+    if (since !== undefined && since >= version)
+      return {
+        ok: true,
+        json: { output: { trace: null, now: T0 + 30_000, version, unchanged: true } },
+      };
+    return {
+      ok: true,
+      json: {
+        output: JSON.parse(
+          JSON.stringify({ trace: view(store, sessionID), now: T0 + 30_000, version }),
+        ),
+      },
+    };
+  };
 }
 
 async function mounted(options: Partial<Parameters<typeof mount>[0]> = {}) {
@@ -151,11 +157,12 @@ describe("Rune trajectory panel", () => {
     expect(t).toContain("tsc: 2 errors");
   });
 
-  it("filters the ledger and the overview", async () => {
+  it("filters the ledger and the frieze", async () => {
     const m = await mounted();
     press(byKey(m.panel(), "filter-errors"));
     expect(ledgerKeys(m.panel())).toEqual(["c2"]);
-    expect(findAll(m.panel(), (n) => String(n.props.key).startsWith("ov-"))).toHaveLength(1);
+    expect(byKey(m.panel(), "fr-c2")).toBeDefined();
+    expect(byKey(m.panel(), "fr-c1")).toBeUndefined();
     expect(byKey(m.panel(), "turn-2")).toBeUndefined();
     press(byKey(m.panel(), "filter-agents"));
     expect(ledgerKeys(m.panel())).toEqual(["c3", "sub:ses_child"]);
@@ -164,31 +171,62 @@ describe("Rune trajectory panel", () => {
     expect(byKey(m.panel(), "filter-tools").props.selected).toBe(true);
   });
 
-  it("folds one turn, all turns, and unfolds when the overview selects into it", async () => {
+  it("folds turns, and unfolds the turn of a bar clicked in the frieze", async () => {
     const m = await mounted();
     press(byKey(m.panel(), "turn-1"));
     expect(ledgerKeys(m.panel())).toEqual(["user:1800000020000:11", "c5"]);
     press(byKey(m.panel(), "fold-turns"));
     expect(ledgerKeys(m.panel())).toEqual([]);
     expect(texts(byKey(m.panel(), "fold-turns"))).toEqual(["⊞ Tours"]);
-    press(byKey(m.panel(), "ov-c2"));
+    press(byKey(m.panel(), "fr-c2"));
     expect(ledgerKeys(m.panel())).toContain("c2");
-    expect(byKey(m.panel(), "inspector")).toBeDefined();
+    expect(texts(byKey(m.panel(), "inspector")).slice(0, 2)).toEqual(["OUTIL", "bash"]);
   });
 
-  it("sizes overview blocks equally or by recorded duration", async () => {
+  it("draws the frieze as three named lanes with bars at their real time", async () => {
     const m = await mounted();
-    const blocks = () => findAll(m.panel(), (n) => String(n.props.key).startsWith("ov-"));
-    const equal = blocks().map((b) => b.props.w as number);
-    expect(new Set(equal.map((w) => w.toFixed(6))).size).toBe(1);
-    press(byKey(m.panel(), "duration-mode"));
-    const real = Object.fromEntries(
-      blocks().map((b) => [String(b.props.key).slice(3), b.props.w as number]),
+    const frise = byKey(m.panel(), "frise");
+    expect(texts(frise).slice(0, 2)).toEqual(["Tours", "Tour 1"]);
+    expect(texts(frise)).toEqual(
+      expect.arrayContaining(["Entrée", "Modèle", "Outils", "0 s", "pauses compressées", "21 s"]),
     );
-    expect(real.c2).toBeGreaterThan(real.c1 * 10);
-    expect(
-      blocks().reduce((a, b) => a + (b.props.w as number), 0) + blocks().length - 1,
-    ).toBeCloseTo(408, 6);
+    const w = (key: string) => byKey(m.panel(), key).props.w as number;
+    expect(w("fr-c2") / w("fr-c1")).toBeCloseTo(4_000 / 200, 0);
+    expect(byKey(m.panel(), "fr-c2").props.fill).toBe("#e06c75ff");
+    expect(byKey(m.panel(), "fr-c2").props.label).toBe("OUTIL bash · 4.0 s · Erreur");
+  });
+
+  it("compresses the idle pause between turns", async () => {
+    const m = await mounted();
+    const band1 = byKey(m.panel(), "band-1");
+    const band2 = byKey(m.panel(), "band-2");
+    // Turn 2 starts 8.9 s after turn 1 ends; uncompressed it would sit ~40% further right.
+    expect(band2.props.w as number).toBeGreaterThan(14);
+    expect((band1.props.w as number) + (band2.props.w as number)).toBeGreaterThan(300);
+  });
+
+  it("splits a model request into wait and generation, like DeepSeek's TTFT", async () => {
+    const step = byKey((await mounted()).panel(), "fr-step:m1:1800000000200");
+    expect(step.t).toBe("row");
+    const [wait, gen] = step.children.map((c) => c.props.w as number);
+    expect(wait / (wait + gen)).toBeCloseTo(100 / 7_000, 2);
+    expect(step.props.help).toContain("1er token après 100 ms");
+  });
+
+  it("isolates a turn from its band and restores all turns", async () => {
+    const m = await mounted();
+    press(byKey(m.panel(), "band-2"));
+    expect(ledgerKeys(m.panel())).toEqual(["user:1800000020000:11", "c5"]);
+    expect(byKey(m.panel(), "fr-c1").props.fill).not.toBe(byKey(m.panel(), "fr-c5").props.fill);
+    press(byKey(m.panel(), "band-2"));
+    expect(ledgerKeys(m.panel())).toHaveLength(11);
+  });
+
+  it("switches the frieze to a sequence of equal columns", async () => {
+    const m = await mounted();
+    press(byKey(m.panel(), "duration-mode"));
+    expect(byKey(m.panel(), "fr-c2").props.w).toBe(byKey(m.panel(), "fr-c1").props.w);
+    expect(texts(byKey(m.panel(), "frise"))).toContain("ordre des actions");
   });
 
   it("labels every interactive element for assistive technologies", async () => {
@@ -203,22 +241,48 @@ describe("Rune trajectory panel", () => {
     expect(tiny).toEqual([]);
   });
 
-  it("polls every 2 s while running and every 15 s once idle", async () => {
-    const running = await mounted({ rpc: server(false) });
-    expect(texts(running.panel())).toContain("En cours");
-    running.advance(1_999);
-    running.panel();
-    await running.flush();
-    expect(running.calls).toHaveLength(1);
-    running.advance(1);
-    running.panel();
-    await running.flush();
-    expect(running.calls).toHaveLength(2);
-    const idle = await mounted();
-    idle.advance(14_999);
-    idle.panel();
-    await idle.flush();
-    expect(idle.calls).toHaveLength(1);
+  it("updates by itself: a cheap read every 1.5 s, sending only what changed", async () => {
+    const m = await mounted();
+    expect(m.calls).toEqual([{ method: "trace", input: { sessionID: PARENT } }]);
+    m.advance(1_499);
+    m.panel();
+    await m.flush();
+    expect(m.calls).toHaveLength(1);
+    m.advance(1);
+    m.panel();
+    await m.flush();
+    expect(m.calls[1].input).toEqual({ sessionID: PARENT, since: T0 + 21_100 });
+    // "unchanged" keeps the trajectory on screen.
+    expect(ledgerKeys(m.panel())).toHaveLength(11);
+  });
+
+  it("shows new records as soon as the server has them", async () => {
+    const store = new TrajectoryStore();
+    replay(store, scenario({ finished: false }));
+    const m = await mounted({
+      rpc: async (_m, input) => ({
+        ok: true,
+        json: {
+          output: JSON.parse(
+            JSON.stringify({
+              trace: view(store, (input as { sessionID: string }).sessionID),
+              now: T0 + 9_500,
+              version: store.get(PARENT)?.updatedAt,
+            }),
+          ),
+        },
+      }),
+    });
+    expect(ledgerKeys(m.panel())).not.toContain("text:m2:0");
+    replay(
+      store,
+      scenario().filter((e) => (e.created ?? 0) > T0 + 9_400 && (e.created ?? 0) <= T0 + 11_100),
+    );
+    m.advance(1_500);
+    m.panel();
+    await m.flush();
+    expect(ledgerKeys(m.panel())).toContain("text:m2:0");
+    expect(texts(m.panel())).toContain("Terminé avec erreurs");
   });
 
   it("explains an empty trajectory and an unavailable server plugin", async () => {
