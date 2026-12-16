@@ -126,11 +126,11 @@ export function preview(value: unknown, max = PREVIEW): string {
     }
   }
   text = text.replace(/\s+/g, " ").trim();
-  return text.length > max ? text.slice(0, max - 1) + "…" : text;
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
 /** The most telling argument of common tools, instead of the raw JSON input. */
-export function summarizeInput(tool: string, input: unknown): string {
+export function summarizeInput(_tool: string, input: unknown): string {
   if (!input || typeof input !== "object") return preview(input);
   const i = input as Record<string, unknown>;
   const pick =
@@ -236,7 +236,7 @@ export class TrajectoryStore {
         if (trace.parentId) {
           const parent = this.trace(trace.parentId, at);
           this.push(parent, {
-            id: "sub:" + sid,
+            id: `sub:${sid}`,
             kind: "subagent",
             name: trace.agent ?? "subagent",
             category: "agents",
@@ -273,7 +273,7 @@ export class TrajectoryStore {
         if (trace.parentId) {
           const parent = this.traces.get(trace.parentId);
           if (parent) {
-            const span = this.find(parent, "sub:" + sid);
+            const span = this.find(parent, `sub:${sid}`);
             if (span) {
               span.tokens = { ...trace.totals.tokens };
               span.cost = trace.totals.cost;
@@ -285,7 +285,7 @@ export class TrajectoryStore {
         return true;
       }
       case "session.step.started": {
-        const id = "step:" + String(d.assistantMessageID) + ":" + at;
+        const id = `step:${String(d.assistantMessageID)}:${at}`;
         this.openStep.set(sid, id);
         const model = d.model as { id?: string } | undefined;
         if (model?.id) trace.model = model.id;
@@ -362,7 +362,7 @@ export class TrajectoryStore {
       }
       case "session.reasoning.started":
         this.push(trace, {
-          id: "think:" + String(d.assistantMessageID) + ":" + String(d.ordinal ?? at),
+          id: `think:${String(d.assistantMessageID)}:${String(d.ordinal ?? at)}`,
           kind: "reasoning",
           name: "Réflexion",
           category: "reasoning",
@@ -374,7 +374,7 @@ export class TrajectoryStore {
       case "session.reasoning.ended": {
         const span = this.find(
           trace,
-          "think:" + String(d.assistantMessageID) + ":" + String(d.ordinal ?? ""),
+          `think:${String(d.assistantMessageID)}:${String(d.ordinal ?? "")}`,
         );
         if (span) span.detail = preview(d.text);
         this.close(span, at, "ok");
@@ -382,7 +382,7 @@ export class TrajectoryStore {
       }
       case "session.text.ended":
         this.push(trace, {
-          id: "text:" + String(d.assistantMessageID) + ":" + String(d.ordinal ?? at),
+          id: `text:${String(d.assistantMessageID)}:${String(d.ordinal ?? at)}`,
           kind: "text",
           name: "Réponse",
           category: "chat",
@@ -395,7 +395,7 @@ export class TrajectoryStore {
         return true;
       case "session.skill.activated":
         this.push(trace, {
-          id: "skill:" + String(d.id) + ":" + at,
+          id: `skill:${String(d.id)}:${at}`,
           kind: "skill",
           name: str(d.name) ?? "skill",
           category: "skills",
@@ -406,7 +406,7 @@ export class TrajectoryStore {
         return true;
       case "session.shell.started":
         this.push(trace, {
-          id: "shell:" + String(d.id ?? at),
+          id: `shell:${String(d.id ?? at)}`,
           kind: "shell",
           name: "Shell",
           category: "shell",
@@ -416,13 +416,13 @@ export class TrajectoryStore {
         });
         return true;
       case "session.shell.ended":
-        this.close(this.find(trace, "shell:" + String(d.id ?? "")), at, "ok");
+        this.close(this.find(trace, `shell:${String(d.id ?? "")}`), at, "ok");
         return true;
       case "permission.asked":
         this.push(trace, {
-          id: "perm:" + String(d.id ?? d.requestID ?? at),
+          id: `perm:${String(d.id ?? d.requestID ?? at)}`,
           kind: "permission",
-          name: "Permission " + (str(d.permission) ?? ""),
+          name: `Permission ${str(d.permission) ?? ""}`,
           category: "reserve",
           status: "waiting",
           start: at,
@@ -430,14 +430,14 @@ export class TrajectoryStore {
         });
         return true;
       case "permission.replied": {
-        const span = this.find(trace, "perm:" + String(d.requestID ?? ""));
-        if (span) span.detail = (span.detail ? span.detail + " · " : "") + String(d.reply);
+        const span = this.find(trace, `perm:${String(d.requestID ?? "")}`);
+        if (span) span.detail = (span.detail ? `${span.detail} · ` : "") + String(d.reply);
         this.close(span, at, d.reply === "reject" ? "error" : "ok");
         return true;
       }
       case "session.compaction.started":
         this.push(trace, {
-          id: "compact:" + at,
+          id: `compact:${at}`,
           kind: "compaction",
           name: "Compaction",
           category: "compaction",
@@ -455,7 +455,7 @@ export class TrajectoryStore {
       }
       case "session.retry.scheduled":
         this.push(trace, {
-          id: "retry:" + at,
+          id: `retry:${at}`,
           kind: "retry",
           name: "Nouvel essai",
           category: "reserve",

@@ -13,8 +13,8 @@ const safe = (id: string) => id.replace(/[^A-Za-z0-9_-]/g, "_");
 
 export function writeTrace(dir: string, trace: Trace) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const path = join(dir, safe(trace.sessionId) + ".json");
-  const tmp = path + ".tmp";
+  const path = join(dir, `${safe(trace.sessionId)}.json`);
+  const tmp = `${path}.tmp`;
   writeFileSync(tmp, JSON.stringify(trace), { mode: 0o600 });
   renameSync(tmp, path);
 }

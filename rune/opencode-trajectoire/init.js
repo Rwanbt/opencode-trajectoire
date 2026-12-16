@@ -21,19 +21,17 @@ const KIND = {
 
 function ms(value) {
   if (!Number.isFinite(value) || value < 0) return "—";
-  if (value < 1000) return Math.round(value) + " ms";
+  if (value < 1000) return `${Math.round(value)} ms`;
   const s = value / 1000;
-  if (s < 60) return (s < 10 ? s.toFixed(1) : Math.round(s)) + " s";
+  if (s < 60) return `${s < 10 ? s.toFixed(1) : Math.round(s)} s`;
   const m = Math.floor(s / 60);
-  return m < 60
-    ? m + " min " + Math.round(s % 60) + " s"
-    : Math.floor(m / 60) + " h " + (m % 60) + " min";
+  return m < 60 ? `${m} min ${Math.round(s % 60)} s` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
 function count(n) {
   if (!Number.isFinite(n)) return "0";
   if (n < 1000) return String(n);
-  return n < 1e6 ? (n / 1000).toFixed(n < 1e4 ? 1 : 0) + " k" : (n / 1e6).toFixed(1) + " M";
+  return n < 1e6 ? `${(n / 1000).toFixed(n < 1e4 ? 1 : 0)} k` : `${(n / 1e6).toFixed(1)} M`;
 }
 
 function statusColor(status) {
@@ -84,7 +82,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
   function read(s, force = false) {
     changed.Version();
-    const key = s.serverId + "\n" + s.directory + "\n" + s.id;
+    const key = `${s.serverId}\n${s.directory}\n${s.id}`;
     if (!cache || cache.key !== key) cache = { key, next: 0 };
     const entry = cache;
     if (entry.busy || (!force && system.Now() < entry.next)) return entry;
@@ -141,7 +139,7 @@ module.exports = plugin.defineWindow((ctx) => {
       const running = trace?.status === "running";
       const errors = trace?.totals.errors || 0;
       const title = trace
-        ? trace.totals.steps + " étapes · " + trace.totals.tools + " outils · " + ms(duration)
+        ? `${trace.totals.steps} étapes · ${trace.totals.tools} outils · ${ms(duration)}`
         : "Trajectoire de l’IA";
       const children = [
         ui.box({
@@ -153,7 +151,7 @@ module.exports = plugin.defineWindow((ctx) => {
       ];
       if (!props.compact)
         children.push(
-          ui.text("Trace " + (trace ? trace.totals.tools : "—"), {
+          ui.text(`Trace ${trace ? trace.totals.tools : "—"}`, {
             size: 12,
             tabular: true,
             color: "text-muted",
@@ -162,7 +160,7 @@ module.exports = plugin.defineWindow((ctx) => {
       return ui.row({ align: "center" }, [
         ui.row(
           {
-            key: "trajectoire-meter-" + s.id,
+            key: `trajectoire-meter-${s.id}`,
             role: "button",
             focusable: true,
             h: 28,
@@ -173,7 +171,7 @@ module.exports = plugin.defineWindow((ctx) => {
             hover: "surface-hover",
             press: "surface-press",
             label: title,
-            help: title + (errors ? " · " + errors + " erreur(s)" : ""),
+            help: title + (errors ? ` · ${errors} erreur(s)` : ""),
             onPress: () => layout.TogglePanel("main", { sessionId: s.id, pane: "side" }),
           },
           children,
@@ -197,7 +195,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const label = span.kind === "tool" ? span.name : KIND[span.kind] || span.name;
     const row = ui.row(
       {
-        key: "span-" + span.id,
+        key: `span-${span.id}`,
         w: "full",
         h: 30,
         px: 12,
@@ -205,7 +203,7 @@ module.exports = plugin.defineWindow((ctx) => {
         align: "center",
         role: "button",
         hover: "surface-hover",
-        help: (span.detail || label) + (span.error ? " · " + span.error : ""),
+        help: (span.detail || label) + (span.error ? ` · ${span.error}` : ""),
         onPress: () => {
           if (open.has(span.id)) open.delete(span.id);
           else open.add(span.id);
@@ -277,16 +275,14 @@ module.exports = plugin.defineWindow((ctx) => {
     );
     const legend = ui.row(
       { w: "full", gap: 10, wrap: true },
-      parts
-        .slice(0, 6)
-        .map(([cat, d]) =>
-          ui.row({ gap: 5, align: "center" }, [
-            ui.box({ w: 6, h: 6, radius: 3, fill: palette.cat(pal, cat).dotHex }),
-            ui.text(palette.cat(pal, cat).short + " " + Math.round((100 * d) / sum) + " %", micro, {
-              color: "text-muted",
-            }),
-          ]),
-        ),
+      parts.slice(0, 6).map(([cat, d]) =>
+        ui.row({ gap: 5, align: "center" }, [
+          ui.box({ w: 6, h: 6, radius: 3, fill: palette.cat(pal, cat).dotHex }),
+          ui.text(`${palette.cat(pal, cat).short} ${Math.round((100 * d) / sum)} %`, micro, {
+            color: "text-muted",
+          }),
+        ]),
+      ),
     );
     return [bar, legend];
   }
@@ -332,7 +328,7 @@ module.exports = plugin.defineWindow((ctx) => {
           ui.text(
             trace
               ? (trace.status === "running" ? "En cours" : trace.agent || "Session") +
-                  (trace.model ? " · " + trace.model : "")
+                  (trace.model ? ` · ${trace.model}` : "")
               : "Aucune action enregistrée",
             line,
             {
@@ -405,8 +401,8 @@ module.exports = plugin.defineWindow((ctx) => {
             ui.text("Chronologie", sub, { color: "text-muted" }),
             ui.text(
               trace.dropped
-                ? trace.dropped + " anciennes actions masquées"
-                : trace.spans.length + " actions",
+                ? `${trace.dropped} anciennes actions masquées`
+                : `${trace.spans.length} actions`,
               micro,
               { color: "text-faint" },
             ),
@@ -418,7 +414,7 @@ module.exports = plugin.defineWindow((ctx) => {
           const head = step
             ? "Étape " +
               n +
-              (step.tokens ? " · " + count(step.tokens.input + step.tokens.output) + " tokens" : "")
+              (step.tokens ? ` · ${count(step.tokens.input + step.tokens.output)} tokens` : "")
             : "Hors étape";
           const rows = [];
           for (const span of g.spans) {
@@ -459,7 +455,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     },
                     rows,
                   )
-                : ui.text(step?.detail ? "Fin : " + step.detail : "Génération de texte", micro, {
+                : ui.text(step?.detail ? `Fin : ${step.detail}` : "Génération de texte", micro, {
                     color: "text-faint",
                   }),
             ]),
@@ -481,7 +477,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     minW: 0,
                   }),
                   ui.spacer(),
-                  ui.text(c.totals.tools + " outils · " + ms((c.end ?? now) - c.start), micro, {
+                  ui.text(`${c.totals.tools} outils · ${ms((c.end ?? now) - c.start)}`, micro, {
                     color: statusColor(c.status === "idle" ? "ok" : c.status),
                   }),
                 ]),

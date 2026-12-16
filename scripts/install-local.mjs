@@ -36,11 +36,11 @@ const { parse, modify, applyEdits } = await import("jsonc-parser");
 const text = existsSync(config) ? readFileSync(config, "utf8") : "{}\n";
 const errors = [];
 const parsed = parse(text, errors, { allowTrailingComma: true }) ?? {};
-if (errors.length) throw Error("Invalid configuration: " + config);
+if (errors.length) throw Error(`Invalid configuration: ${config}`);
 const plugins = parsed.plugins ?? [];
 if (!plugins.some((p) => (typeof p === "string" ? p : p?.[0]) === dist)) {
   if (existsSync(config))
-    writeFileSync(config + "." + Date.now() + ".bak", text, { flag: "wx", mode: 0o600 });
+    writeFileSync(`${config}.${Date.now()}.bak`, text, { flag: "wx", mode: 0o600 });
   const edits = modify(text, ["plugins", -1], dist, {
     formattingOptions: { insertSpaces: true, tabSize: 2 },
   });
