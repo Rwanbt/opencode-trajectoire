@@ -1,0 +1,49 @@
+{
+  "name": "opencode-trajectoire",
+  "version": "0.1.0",
+  "packageManager": "pnpm@11.0.0",
+  "description": "Trajectoire des actions de l'IA dans OpenCode : étapes, outils, sous-agents, tokens et coûts, dans un panneau Rune.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "biome check .",
+    "verify": "pnpm run check && pnpm run typecheck && pnpm test && pnpm run build"
+  },
+  "keywords": [
+    "opencode",
+    "plugin",
+    "observability",
+    "trace",
+    "rune"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@biomejs/biome": "2.3.11",
+    "@opencode/plugin": "2.0.16",
+    "@types/node": "^22.0.0",
+    "jsonc-parser": "3.3.1",
+    "typescript": "7.0.2",
+    "vitest": "^4.1.12"
+  },
+  "peerDependencies": {
+    "@opencode/plugin": "2.0.16"
+  },
+  "engines": {
+    "node": "^22.13.0 || >=23.4.0"
+  }
+}

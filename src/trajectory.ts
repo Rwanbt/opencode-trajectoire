@@ -1,0 +1,498 @@
+/**
+ * Builds the trajectory of each session from OpenCode bus events: model steps, tool calls,
+ * reasoning, permissions and subagents, with durations, tokens and cost. Pure and synchronous,
+ * so the server plugin only feeds events and the tests replay recorded sequences.
+ */
+
+export type SpanKind =
+  | "step"
+  | "tool"
+  | "reasoning"
+  | "text"
+  | "permission"
+  | "skill"
+  | "shell"
+  | "subagent"
+  | "compaction"
+  | "retry";
+
+export type SpanStatus = "running" | "ok" | "error" | "waiting";
+
+export type Tokens = {
+  input: number;
+  output: number;
+  reasoning: number;
+  cacheRead: number;
+  cacheWrite: number;
+};
+
+export type Span = {
+  id: string;
+  kind: SpanKind;
+  name: string;
+  category: string;
+  status: SpanStatus;
+  start: number;
+  end?: number;
+  detail?: string;
+  error?: string;
+  stepId?: string;
+  childSessionId?: string;
+  tokens?: Tokens;
+  cost?: number;
+};
+
+export type Trace = {
+  version: 1;
+  sessionId: string;
+  parentId?: string;
+  title?: string;
+  agent?: string;
+  model?: string;
+  status: "idle" | "running" | "error";
+  start: number;
+  end?: number;
+  updatedAt: number;
+  spans: Span[];
+  dropped: number;
+  totals: { cost: number; tokens: Tokens; steps: number; tools: number; errors: number };
+};
+
+export type BusEvent = { type: string; created?: number; data?: Record<string, unknown> };
+
+export const MAX_SPANS = 600;
+const PREVIEW = 140;
+
+const FILE_TOOLS = new Set([
+  "read",
+  "write",
+  "edit",
+  "glob",
+  "grep",
+  "list",
+  "patch",
+  "multiedit",
+  "apply_patch",
+]);
+
+/** Maps a tool name to a palette category shared with OpenCode's Context panel. */
+export function categorize(tool: string): string {
+  const name = tool.toLowerCase();
+  if (FILE_TOOLS.has(name)) return "files";
+  if (name === "bash" || name === "shell") return "shell";
+  if (name === "task" || name === "subagent" || name === "agent") return "agents";
+  if (name === "execute" || name === "search") return "codemode";
+  if (name === "skill") return "skills";
+  if (name.includes("_") || name.includes(".") || name.includes("/")) return "mcp";
+  if (name === "webfetch" || name === "websearch") return "media";
+  return "cm_catalog";
+}
+
+function zero(): Tokens {
+  return { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 };
+}
+
+function tokensOf(value: unknown): Tokens | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const t = value as Record<string, unknown>;
+  const cache = (t.cache ?? {}) as Record<string, unknown>;
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  return {
+    input: n(t.input),
+    output: n(t.output),
+    reasoning: n(t.reasoning),
+    cacheRead: n(cache.read),
+    cacheWrite: n(cache.write),
+  };
+}
+
+function add(into: Tokens, t: Tokens) {
+  into.input += t.input;
+  into.output += t.output;
+  into.reasoning += t.reasoning;
+  into.cacheRead += t.cacheRead;
+  into.cacheWrite += t.cacheWrite;
+}
+
+/** One line, bounded, so a trace never carries whole file contents or long prompts. */
+export function preview(value: unknown, max = PREVIEW): string {
+  let text: string;
+  if (typeof value === "string") text = value;
+  else {
+    try {
+      text = JSON.stringify(value) ?? "";
+    } catch {
+      text = String(value);
+    }
+  }
+  text = text.replace(/\s+/g, " ").trim();
+  return text.length > max ? text.slice(0, max - 1) + "…" : text;
+}
+
+/** The most telling argument of common tools, instead of the raw JSON input. */
+export function summarizeInput(tool: string, input: unknown): string {
+  if (!input || typeof input !== "object") return preview(input);
+  const i = input as Record<string, unknown>;
+  const pick =
+    i.command ?? i.description ?? i.filePath ?? i.path ?? i.pattern ?? i.url ?? i.query ?? i.prompt;
+  return preview(pick ?? input);
+}
+
+const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+
+export class TrajectoryStore {
+  readonly traces = new Map<string, Trace>();
+  /** Tool names arrive on input.started or the tool hook, before or after the call event. */
+  private toolNames = new Map<string, string>();
+  private openStep = new Map<string, string>();
+
+  constructor(private readonly onChange?: (trace: Trace) => void) {}
+
+  get(sessionId: string): Trace | undefined {
+    return this.traces.get(sessionId);
+  }
+
+  load(trace: Trace) {
+    if (trace?.version === 1 && typeof trace.sessionId === "string")
+      this.traces.set(trace.sessionId, trace);
+  }
+
+  children(sessionId: string): Trace[] {
+    return [...this.traces.values()].filter((t) => t.parentId === sessionId);
+  }
+
+  private trace(sessionId: string, at: number): Trace {
+    let trace = this.traces.get(sessionId);
+    if (!trace) {
+      trace = {
+        version: 1,
+        sessionId,
+        status: "idle",
+        start: at,
+        updatedAt: at,
+        spans: [],
+        dropped: 0,
+        totals: { cost: 0, tokens: zero(), steps: 0, tools: 0, errors: 0 },
+      };
+      this.traces.set(sessionId, trace);
+    }
+    return trace;
+  }
+
+  private push(trace: Trace, span: Span) {
+    trace.spans.push(span);
+    if (trace.spans.length > MAX_SPANS) {
+      const index = trace.spans.findIndex((s) => s.status !== "running");
+      trace.spans.splice(index < 0 ? 0 : index, 1);
+      trace.dropped++;
+    }
+  }
+
+  private find(trace: Trace, id: string): Span | undefined {
+    for (let i = trace.spans.length - 1; i >= 0; i--)
+      if (trace.spans[i].id === id) return trace.spans[i];
+    return undefined;
+  }
+
+  private close(span: Span | undefined, at: number, status: SpanStatus, error?: string) {
+    if (!span || span.status === "ok" || span.status === "error") return;
+    span.end = at;
+    span.status = status;
+    if (error) span.error = preview(error, 240);
+  }
+
+  setToolName(callId: string, name: string, sessionId?: string) {
+    this.toolNames.set(callId, name);
+    if (!sessionId) return;
+    const span = this.traces.get(sessionId) && this.find(this.traces.get(sessionId)!, callId);
+    if (span && span.kind === "tool") {
+      span.name = name;
+      span.category = categorize(name);
+    }
+  }
+
+  apply(event: BusEvent): Trace | undefined {
+    const d = event.data ?? {};
+    const sessionId = str(d.sessionID);
+    if (!sessionId) return undefined;
+    const at = typeof event.created === "number" ? event.created : Date.now();
+    const trace = this.trace(sessionId, at);
+    const changed = this.reduce(trace, event.type, d, at);
+    if (!changed) return undefined;
+    trace.updatedAt = at;
+    this.onChange?.(trace);
+    return trace;
+  }
+
+  private reduce(trace: Trace, type: string, d: Record<string, unknown>, at: number): boolean {
+    const sid = trace.sessionId;
+    switch (type) {
+      case "session.created": {
+        trace.parentId = str(d.parentID);
+        trace.title = str(d.title);
+        trace.agent = str(d.agent);
+        const model = d.model as { id?: string } | undefined;
+        if (model?.id) trace.model = model.id;
+        if (trace.parentId) {
+          const parent = this.trace(trace.parentId, at);
+          this.push(parent, {
+            id: "sub:" + sid,
+            kind: "subagent",
+            name: trace.agent ?? "subagent",
+            category: "agents",
+            status: "running",
+            start: at,
+            detail: trace.title,
+            childSessionId: sid,
+          });
+        }
+        return true;
+      }
+      case "session.renamed":
+        trace.title = str(d.title) ?? trace.title;
+        return true;
+      case "session.execution.started":
+        trace.status = "running";
+        trace.end = undefined;
+        return true;
+      case "session.execution.succeeded":
+      case "session.execution.interrupted":
+      case "session.execution.failed":
+      case "session.idle": {
+        const failed = type === "session.execution.failed";
+        trace.status = failed ? "error" : "idle";
+        trace.end = at;
+        for (const span of trace.spans)
+          if (span.status === "running" || span.status === "waiting")
+            this.close(
+              span,
+              at,
+              failed ? "error" : "ok",
+              failed ? "Exécution interrompue" : undefined,
+            );
+        if (trace.parentId) {
+          const parent = this.traces.get(trace.parentId);
+          if (parent) {
+            const span = this.find(parent, "sub:" + sid);
+            if (span) {
+              span.tokens = { ...trace.totals.tokens };
+              span.cost = trace.totals.cost;
+            }
+            this.close(span, at, failed ? "error" : "ok");
+            this.onChange?.(parent);
+          }
+        }
+        return true;
+      }
+      case "session.step.started": {
+        const id = "step:" + String(d.assistantMessageID) + ":" + at;
+        this.openStep.set(sid, id);
+        const model = d.model as { id?: string } | undefined;
+        if (model?.id) trace.model = model.id;
+        if (str(d.agent)) trace.agent = str(d.agent);
+        trace.status = "running";
+        trace.totals.steps++;
+        this.push(trace, {
+          id,
+          kind: "step",
+          name: model?.id ?? "modèle",
+          category: "chat",
+          status: "running",
+          start: typeof d.started === "number" ? d.started : at,
+        });
+        return true;
+      }
+      case "session.step.ended":
+      case "session.step.failed": {
+        const span = this.find(trace, this.openStep.get(sid) ?? "");
+        const tokens = tokensOf(d.tokens);
+        const cost = typeof d.cost === "number" ? d.cost : 0;
+        if (tokens) add(trace.totals.tokens, tokens);
+        trace.totals.cost += cost;
+        if (span) {
+          span.tokens = tokens;
+          span.cost = cost;
+          span.detail = str(d.finish);
+        }
+        const error = (d.error as { message?: string } | undefined)?.message;
+        if (error) trace.totals.errors++;
+        this.close(span, at, error ? "error" : "ok", error);
+        this.openStep.delete(sid);
+        return true;
+      }
+      case "session.usage.recorded": {
+        const tokens = tokensOf(d.tokens);
+        if (tokens) add(trace.totals.tokens, tokens);
+        if (typeof d.cost === "number") trace.totals.cost += d.cost;
+        return true;
+      }
+      case "session.tool.input.started": {
+        const id = str(d.id);
+        const name = str(d.name);
+        if (id && name) this.toolNames.set(id, name);
+        return false;
+      }
+      case "session.tool.called": {
+        const id = str(d.id);
+        if (!id || this.find(trace, id)) return false;
+        const name = this.toolNames.get(id) ?? "outil";
+        trace.totals.tools++;
+        this.push(trace, {
+          id,
+          kind: "tool",
+          name,
+          category: categorize(name),
+          status: "running",
+          start: at,
+          detail: summarizeInput(name, d.input),
+          stepId: this.openStep.get(sid),
+        });
+        return true;
+      }
+      case "session.tool.success":
+        this.close(this.find(trace, str(d.id) ?? ""), at, "ok");
+        this.toolNames.delete(str(d.id) ?? "");
+        return true;
+      case "session.tool.failed": {
+        const span = this.find(trace, str(d.id) ?? "");
+        if (span && span.status !== "error") trace.totals.errors++;
+        this.close(span, at, "error", (d.error as { message?: string } | undefined)?.message);
+        this.toolNames.delete(str(d.id) ?? "");
+        return true;
+      }
+      case "session.reasoning.started":
+        this.push(trace, {
+          id: "think:" + String(d.assistantMessageID) + ":" + String(d.ordinal ?? at),
+          kind: "reasoning",
+          name: "Réflexion",
+          category: "reasoning",
+          status: "running",
+          start: at,
+          stepId: this.openStep.get(sid),
+        });
+        return true;
+      case "session.reasoning.ended": {
+        const span = this.find(
+          trace,
+          "think:" + String(d.assistantMessageID) + ":" + String(d.ordinal ?? ""),
+        );
+        if (span) span.detail = preview(d.text);
+        this.close(span, at, "ok");
+        return true;
+      }
+      case "session.text.ended":
+        this.push(trace, {
+          id: "text:" + String(d.assistantMessageID) + ":" + String(d.ordinal ?? at),
+          kind: "text",
+          name: "Réponse",
+          category: "chat",
+          status: "ok",
+          start: at,
+          end: at,
+          detail: preview(d.text),
+          stepId: this.openStep.get(sid),
+        });
+        return true;
+      case "session.skill.activated":
+        this.push(trace, {
+          id: "skill:" + String(d.id) + ":" + at,
+          kind: "skill",
+          name: str(d.name) ?? "skill",
+          category: "skills",
+          status: "ok",
+          start: at,
+          end: at,
+        });
+        return true;
+      case "session.shell.started":
+        this.push(trace, {
+          id: "shell:" + String(d.id ?? at),
+          kind: "shell",
+          name: "Shell",
+          category: "shell",
+          status: "running",
+          start: at,
+          detail: preview(d.command),
+        });
+        return true;
+      case "session.shell.ended":
+        this.close(this.find(trace, "shell:" + String(d.id ?? "")), at, "ok");
+        return true;
+      case "permission.asked":
+        this.push(trace, {
+          id: "perm:" + String(d.id ?? d.requestID ?? at),
+          kind: "permission",
+          name: "Permission " + (str(d.permission) ?? ""),
+          category: "reserve",
+          status: "waiting",
+          start: at,
+          detail: preview(d.resources ?? d.message ?? ""),
+        });
+        return true;
+      case "permission.replied": {
+        const span = this.find(trace, "perm:" + String(d.requestID ?? ""));
+        if (span) span.detail = (span.detail ? span.detail + " · " : "") + String(d.reply);
+        this.close(span, at, d.reply === "reject" ? "error" : "ok");
+        return true;
+      }
+      case "session.compaction.started":
+        this.push(trace, {
+          id: "compact:" + at,
+          kind: "compaction",
+          name: "Compaction",
+          category: "compaction",
+          status: "running",
+          start: at,
+        });
+        return true;
+      case "session.compaction.ended":
+      case "session.compaction.failed": {
+        const span = [...trace.spans]
+          .reverse()
+          .find((s) => s.kind === "compaction" && s.status === "running");
+        this.close(span, at, type.endsWith("failed") ? "error" : "ok");
+        return true;
+      }
+      case "session.retry.scheduled":
+        this.push(trace, {
+          id: "retry:" + at,
+          kind: "retry",
+          name: "Nouvel essai",
+          category: "reserve",
+          status: "ok",
+          start: at,
+          end: at,
+          detail: preview((d.error as { message?: string } | undefined)?.message ?? ""),
+        });
+        return true;
+      default:
+        return false;
+    }
+  }
+}
+
+export type TraceView = Trace & {
+  children: Array<
+    Pick<Trace, "sessionId" | "title" | "agent" | "status" | "totals" | "start" | "end">
+  >;
+};
+
+/** What the panel receives: the session's trace plus a summary of its subagents. */
+export function view(store: TrajectoryStore, sessionId: string): TraceView | null {
+  const trace = store.get(sessionId);
+  if (!trace) return null;
+  return {
+    ...trace,
+    children: store
+      .children(sessionId)
+      .map(({ sessionId, title, agent, status, totals, start, end }) => ({
+        sessionId,
+        title,
+        agent,
+        status,
+        totals,
+        start,
+        end,
+      })),
+  };
+}

@@ -1,0 +1,6 @@
+id = "opencode-trajectoire"
+name = "OpenCode Trajectoire"
+version = "0.1.0"
+contract = "1.16"
+entry = "init.js"
+description = "Trajectoire des actions de l’IA : étapes, outils, sous-agents, tokens et coûts."
