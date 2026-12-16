@@ -1449,8 +1449,9 @@ module.exports = plugin.defineWindow((ctx) => {
               color: "text-chrome",
               opacity: alpha,
               truncate: true,
-              shrink: true,
-              minW: hint ? Math.min(64, name.length * 7) : 0,
+              // A short tool name stays whole next to a long hint; a long one gives way.
+              shrink: !hint || name.length > 14,
+              minW: hint ? Math.min(90, name.length * 7) : 0,
               grow: hint ? 0 : 1,
             }),
             hint
