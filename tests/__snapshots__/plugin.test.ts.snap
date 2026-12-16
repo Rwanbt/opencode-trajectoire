@@ -1,0 +1,86 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`server plugin > serves the trajectory built from the bus over RPC 1`] = `
+[
+  [
+    "step",
+    "claude-opus",
+    "chat",
+    "ok",
+    200,
+    7200,
+  ],
+  [
+    "reasoning",
+    "Réflexion",
+    "reasoning",
+    "ok",
+    300,
+    1500,
+  ],
+  [
+    "tool",
+    "read",
+    "files",
+    "ok",
+    1700,
+    1900,
+  ],
+  [
+    "permission",
+    "Permission bash",
+    "reserve",
+    "ok",
+    2050,
+    3000,
+  ],
+  [
+    "tool",
+    "bash",
+    "shell",
+    "error",
+    3100,
+    7100,
+  ],
+  [
+    "step",
+    "claude-opus",
+    "chat",
+    "ok",
+    7300,
+    11000,
+  ],
+  [
+    "tool",
+    "task",
+    "agents",
+    "ok",
+    7500,
+    9200,
+  ],
+  [
+    "subagent",
+    "explore",
+    "agents",
+    "ok",
+    7600,
+    9100,
+  ],
+  [
+    "tool",
+    "github_get_issue",
+    "mcp",
+    "ok",
+    9400,
+    10000,
+  ],
+  [
+    "text",
+    "Réponse",
+    "chat",
+    "ok",
+    10500,
+    10500,
+  ],
+]
+`;

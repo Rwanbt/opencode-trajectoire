@@ -22,7 +22,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "biome check .",
-    "verify": "pnpm run check && pnpm run typecheck && pnpm test && pnpm run build"
+    "verify": "pnpm run check && pnpm run typecheck && pnpm test && pnpm run build",
+    "test:visual": "vitest run tests/visual",
+    "test:visual:update": "UPDATE_VISUAL=1 vitest run tests/visual"
   },
   "keywords": [
     "opencode",
@@ -36,7 +38,11 @@
     "@biomejs/biome": "2.3.11",
     "@opencode/plugin": "2.0.16",
     "@types/node": "^22.0.0",
+    "@types/pngjs": "^6.0.5",
     "jsonc-parser": "3.3.1",
+    "pixelmatch": "^8.0.0",
+    "playwright-core": "^1.66.0",
+    "pngjs": "^7.0.0",
     "typescript": "7.0.2",
     "vitest": "^4.1.12"
   },

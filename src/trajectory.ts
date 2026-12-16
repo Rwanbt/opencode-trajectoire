@@ -118,6 +118,8 @@ function add(into: Tokens, t: Tokens) {
 export function preview(value: unknown, max = PREVIEW): string {
   let text: string;
   if (typeof value === "string") text = value;
+  else if (Array.isArray(value) && value.every((v) => typeof v === "string"))
+    text = value.join(", ");
   else {
     try {
       text = JSON.stringify(value) ?? "";

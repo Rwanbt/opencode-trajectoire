@@ -28,4 +28,16 @@ Redémarrez OpenCode et Rune, puis activez « OpenCode Trajectoire ».
 
 ## Développement
 
-`pnpm verify` lance Biome, TypeScript, Vitest et le build.
+`pnpm verify` lance Biome, TypeScript, Vitest et le build. Tous les tests sont déterministes
+(horloge fixe, scénario d’événements figé dans `tests/fixtures/scenario.ts`) :
+
+- `tests/trajectory.test.ts` : le réducteur d’événements ;
+- `tests/plugin.test.ts` : le plugin serveur avec un faux contexte OpenCode (bus, hook d’outil,
+  RPC, persistance et rechargement) ;
+- `tests/rune-panel.test.ts` : le vrai `init.js` Rune chargé avec des services simulés
+  (bouton d’en-tête, panneau, cascade, dépliage, rafraîchissement, états vide et RPC en panne)
+  et des instantanés de l’arbre d’interface en sombre/clair, 440/340 px ;
+- `tests/visual/` : rendu de l’arbre en HTML dans Chromium headless et comparaison pixel par
+  pixel avec `tests/visual/baselines/` (`pnpm test:visual:update` pour régénérer ; ignoré si
+  aucun Chromium headless n’est trouvé, sinon `TRAJECTOIRE_CHROMIUM=/chemin`). Les rendus et
+  diffs sont écrits dans `test-results/visual/`.

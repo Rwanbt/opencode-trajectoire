@@ -7,6 +7,21 @@ const line = Object.freeze({ size: 13, weight: "regular", lineHeight: 16, tracki
 const sub = Object.freeze({ size: 12, weight: "regular", lineHeight: 16, tracking: -0.02 });
 const micro = { size: 11, lineHeight: 14, tracking: 0.02, tabular: true };
 const RPC = "erwan.opencode-trajectoire";
+const CATEGORY = {
+  files: "Fichiers",
+  shell: "Shell",
+  agents: "Sous-agents",
+  codemode: "Code Mode",
+  skills: "Skills",
+  mcp: "MCP",
+  media: "Web",
+  reasoning: "Réflexion",
+  chat: "Messages",
+  reserve: "Attente",
+  compaction: "Compaction",
+  cm_catalog: "Autres",
+};
+const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
 const KIND = {
   tool: "Outil",
   reasoning: "Réflexion",
@@ -139,7 +154,7 @@ module.exports = plugin.defineWindow((ctx) => {
       const running = trace?.status === "running";
       const errors = trace?.totals.errors || 0;
       const title = trace
-        ? `${trace.totals.steps} étapes · ${trace.totals.tools} outils · ${ms(duration)}`
+        ? `${plural(trace.totals.steps, "étape")} · ${plural(trace.totals.tools, "outil")} · ${ms(duration)}`
         : "Trajectoire de l’IA";
       const children = [
         ui.box({
@@ -226,10 +241,13 @@ module.exports = plugin.defineWindow((ctx) => {
         }),
         ui.spacer(),
         gantt(span, t0, total, now, bar, span.status === "error" ? "status-danger" : tone.dotHex),
-        ui.text(span.status === "waiting" ? "attente" : ms(dur), micro, {
-          color: statusColor(span.status),
-          noWrap: true,
-        }),
+        ui.row({ w: 48, justify: "end", shrink: false }, [
+          ui.text(
+            span.status === "waiting" ? "attente" : span.end === span.start ? "" : ms(dur),
+            micro,
+            { color: statusColor(span.status), noWrap: true },
+          ),
+        ]),
       ],
     );
     if (!expanded) return [row];
@@ -278,9 +296,13 @@ module.exports = plugin.defineWindow((ctx) => {
       parts.slice(0, 6).map(([cat, d]) =>
         ui.row({ gap: 5, align: "center" }, [
           ui.box({ w: 6, h: 6, radius: 3, fill: palette.cat(pal, cat).dotHex }),
-          ui.text(`${palette.cat(pal, cat).short} ${Math.round((100 * d) / sum)} %`, micro, {
-            color: "text-muted",
-          }),
+          ui.text(
+            `${CATEGORY[cat] || palette.cat(pal, cat).short} ${Math.round((100 * d) / sum)} %`,
+            micro,
+            {
+              color: "text-muted",
+            },
+          ),
         ]),
       ),
     );
@@ -423,7 +445,7 @@ module.exports = plugin.defineWindow((ctx) => {
           }
           body.push(
             ui.col({ w: "full", gap: 4 }, [
-              ui.row({ w: "full", h: 20, align: "center", gap: 8 }, [
+              ui.row({ w: "full", h: 20, pr: 12.5, align: "center", gap: 8 }, [
                 ui.text(head, sub, {
                   color: step?.status === "error" ? "status-danger" : "text-muted",
                   truncate: true,
@@ -433,15 +455,17 @@ module.exports = plugin.defineWindow((ctx) => {
                 step
                   ? gantt(step, env.t0, total, now, env.bar, palette.cat(pal, "chat").dotHex)
                   : ui.spacer(),
-                ui.text(
-                  step
-                    ? step.status === "running"
-                      ? "en cours"
-                      : ms((step.end ?? now) - step.start)
-                    : "",
-                  micro,
-                  { color: "text-faint" },
-                ),
+                ui.row({ w: 48, justify: "end", shrink: false }, [
+                  ui.text(
+                    step
+                      ? step.status === "running"
+                        ? "en cours"
+                        : ms((step.end ?? now) - step.start)
+                      : "",
+                    micro,
+                    { color: "text-faint", noWrap: true },
+                  ),
+                ]),
               ]),
               rows.length
                 ? ui.col(
@@ -477,9 +501,13 @@ module.exports = plugin.defineWindow((ctx) => {
                     minW: 0,
                   }),
                   ui.spacer(),
-                  ui.text(`${c.totals.tools} outils · ${ms((c.end ?? now) - c.start)}`, micro, {
-                    color: statusColor(c.status === "idle" ? "ok" : c.status),
-                  }),
+                  ui.text(
+                    `${plural(c.totals.tools, "outil")} · ${ms((c.end ?? now) - c.start)}`,
+                    micro,
+                    {
+                      color: statusColor(c.status === "idle" ? "ok" : c.status),
+                    },
+                  ),
                 ]),
               ),
             ),
