@@ -46,7 +46,7 @@ describe("Rune header button", () => {
   it("summarizes in words and opens the side panel", async () => {
     const m = await mounted();
     const button = findAll(m.header(), (n) => n.props.role === "button")[0];
-    expect(texts(button)).toEqual(["✕", "Trace 5"]);
+    expect(texts(button)).toEqual(["warning", "Trace 5"]);
     expect(button.props.label).toBe("Trajectoire : 3 étapes, 5 outils, 21 s, 1 erreur");
     press(button);
     expect(m.toggles).toEqual([["main", { sessionId: PARENT, pane: "side" }]]);
@@ -56,23 +56,21 @@ describe("Rune header button", () => {
 describe("Rune trajectory panel", () => {
   it("shows a status in words, not only colour", async () => {
     const t = texts((await mounted()).panel());
-    expect(t.slice(0, 3)).toEqual(["✕", "21 s", "Terminé avec erreurs"]);
-    expect(t).toContain(
-      "build · claude-opus · 2 tours · 5 outils · 1 erreur · 43 k tokens · $0.083",
-    );
+    expect(t.slice(0, 4)).toEqual(["warning", "21 s", "Terminé avec erreurs", "11 actions"]);
+    expect(t).toContain("build · claude-opus · 75 k lus · 1.8 k générés · $0.083");
   });
 
   it("groups the ledger by turn with the user prompt as heading", async () => {
     const p = (await mounted()).panel();
     expect(texts(byKey(p, "turn-1"))).toEqual([
-      "▾",
+      "chevron-down",
       "Tour 1",
       "Le build casse, trouve pourquoi et corrige.",
-      "✕ 1",
+      "1 erreur",
       "9 actions · 11 s",
     ]);
     expect(texts(byKey(p, "turn-2"))).toEqual([
-      "▾",
+      "chevron-down",
       "Tour 2",
       "Merci, corrige les deux erreurs.",
       "2 actions · 1.1 s",
@@ -96,12 +94,12 @@ describe("Rune trajectory panel", () => {
       "c5",
     ]);
     const t = texts(p);
-    expect(t).toEqual(expect.arrayContaining(["REQUÊTE #1", "REQUÊTE #2", "REQUÊTE #3"]));
-    expect(t.indexOf("REQUÊTE #1")).toBeLessThan(t.indexOf("REQUÊTE #2"));
+    expect(t).toEqual(expect.arrayContaining(["Requête #1", "Requête #2", "Requête #3"]));
+    expect(t.indexOf("Requête #1")).toBeLessThan(t.indexOf("Requête #2"));
     const bash = byKey(p, "rec-c2");
-    expect(texts(bash)).toEqual(["OUTIL", "bash", "pnpm build", "tsc: 2 errors", "4.0 s", "✕"]);
-    expect(bash.props.label).toBe("OUTIL bash, pnpm build, Erreur, 4.0 s");
-    expect(byKey(p, "rec-sub:ses_child").children[0].props.w).toBe(14);
+    expect(texts(bash)).toEqual(["console", "bash", "pnpm build", "4.0 s", "erreur"]);
+    expect(bash.props.label).toBe("Outil bash, pnpm build, Erreur, 4.0 s");
+    expect(byKey(p, "rec-sub:ses_child").children.at(-1)?.props.pl).toBe(28);
   });
 
   it("expands a subagent to show its own records", async () => {
@@ -112,7 +110,7 @@ describe("Rune trajectory panel", () => {
       "sub:ses_child",
       "k1c1",
     ]);
-    expect(byKey(m.panel(), "rec-k1c1").children[0].props.w).toBe(28);
+    expect(byKey(m.panel(), "rec-k1c1").children.at(-1)?.props.pl).toBe(44);
   });
 
   it("opens an inspector under the selected record with input, output and navigation", async () => {
@@ -120,11 +118,11 @@ describe("Rune trajectory panel", () => {
     press(byKey(m.panel(), "rec-c5"));
     const inspector = byKey(m.panel(), "inspector");
     const t = texts(inspector);
-    expect(t.slice(0, 3)).toEqual(["OUTIL", "edit", "11 / 11"]);
+    expect(t[0]).toBe("Outil · 11 / 11");
     expect(t).toEqual(
       expect.arrayContaining([
         "Statut",
-        "✓ Réussi",
+        "Réussi",
         "Tour",
         "2",
         "Début",
@@ -140,10 +138,7 @@ describe("Rune trajectory panel", () => {
     const keys = ledgerKeys(m.panel());
     expect(keys.indexOf("c5")).toBe(keys.length - 1);
     press(byKey(m.panel(), "insp-prev"));
-    expect(texts(byKey(m.panel(), "inspector")).slice(0, 2)).toEqual([
-      "UTILISATEUR",
-      "Merci, corrige les deux erreurs.",
-    ]);
+    expect(texts(byKey(m.panel(), "inspector"))[0]).toBe("Demande · 10 / 11");
     expect(byKey(m.panel(), "insp-next").props.disabled).toBe(false);
     press(byKey(m.panel(), "insp-close"));
     expect(byKey(m.panel(), "inspector")).toBeUndefined();
@@ -177,10 +172,10 @@ describe("Rune trajectory panel", () => {
     expect(ledgerKeys(m.panel())).toEqual(["user:1800000020000:11", "c5"]);
     press(byKey(m.panel(), "fold-turns"));
     expect(ledgerKeys(m.panel())).toEqual([]);
-    expect(texts(byKey(m.panel(), "fold-turns"))).toEqual(["⊞ Tours"]);
+    expect(texts(byKey(m.panel(), "fold-turns"))).toEqual(["Déplier"]);
     press(byKey(m.panel(), "fr-c2"));
     expect(ledgerKeys(m.panel())).toContain("c2");
-    expect(texts(byKey(m.panel(), "inspector")).slice(0, 2)).toEqual(["OUTIL", "bash"]);
+    expect(texts(byKey(m.panel(), "inspector"))[0]).toMatch(/^Outil · /);
   });
 
   it("draws the frieze as three named lanes with bars at their real time", async () => {
@@ -192,8 +187,8 @@ describe("Rune trajectory panel", () => {
     );
     const w = (key: string) => byKey(m.panel(), key).props.w as number;
     expect(w("fr-c2") / w("fr-c1")).toBeCloseTo(4_000 / 200, 0);
-    expect(byKey(m.panel(), "fr-c2").props.fill).toBe("#e06c75ff");
-    expect(byKey(m.panel(), "fr-c2").props.label).toBe("OUTIL bash · 4.0 s · Erreur");
+    expect(byKey(m.panel(), "fr-c2").props.fill).toBe("status-danger");
+    expect(byKey(m.panel(), "fr-c2").props.label).toBe("Outil bash · 4.0 s · Erreur");
   });
 
   it("compresses the idle pause between turns", async () => {
@@ -217,7 +212,9 @@ describe("Rune trajectory panel", () => {
     const m = await mounted();
     press(byKey(m.panel(), "band-2"));
     expect(ledgerKeys(m.panel())).toEqual(["user:1800000020000:11", "c5"]);
-    expect(byKey(m.panel(), "fr-c1").props.fill).not.toBe(byKey(m.panel(), "fr-c5").props.fill);
+    expect(byKey(m.panel(), "fr-c1").props.opacity).toBeLessThan(
+      byKey(m.panel(), "fr-c5").props.opacity as number,
+    );
     press(byKey(m.panel(), "band-2"));
     expect(ledgerKeys(m.panel())).toHaveLength(11);
   });

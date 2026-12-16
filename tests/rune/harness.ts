@@ -12,11 +12,19 @@ export type Node = { t: string; text?: string; props: Record<string, unknown>; c
 const pluginDir = join(import.meta.dirname, "..", "..", "rune", "opencode-trajectoire");
 
 function node(t: string, args: unknown[]): Node {
+  if (t === "icon") {
+    const [name, style, opts] = args as [string, object?, object?];
+    return { t, text: String(name), props: { ...style, ...opts }, children: [] };
+  }
   if (t === "text") {
     const [text, style, opts] = args as [string, object?, object?];
     return { t, text: String(text), props: { ...style, ...opts }, children: [] };
   }
-  const [props = {}, children = []] = args as [Record<string, unknown>?, Node[]?];
+  const props = Object.assign(
+    {},
+    ...args.filter((a) => a && !Array.isArray(a) && typeof a === "object"),
+  );
+  const children = (args.find(Array.isArray) as Node[] | undefined) ?? [];
   return { t, props, children: children.filter(Boolean) };
 }
 
@@ -41,6 +49,8 @@ export const THEMES: Record<"dark" | "light", Record<string, string>> = {
     "text-muted": "#a3a3a0ff",
     "text-faint": "#6f6f6cff",
     "icon-base": "#8a8a87ff",
+    "icon-weak": "#5f5f5cff",
+    "surface-inverse": "#ecececff",
     accent: "#fab283ff",
     "status-warning": "#e5c07bff",
     "status-danger": "#e06c75ff",
@@ -237,6 +247,8 @@ export function toHtml(root: Node | undefined, theme: "dark" | "light", width: n
       if (p.shrink) css.push("flex-shrink:1");
       else css.push("flex-shrink:0");
       if (p.minW === 0) css.push("min-width:0");
+      if (typeof p.opacity === "number") css.push(`opacity:${p.opacity}`);
+      if (p.grow) css.push(`flex-grow:${p.grow}`);
       return `<span style="${css.join(";")}">${esc(n.text ?? "")}</span>`;
     }
     if (n.t === "button")
@@ -247,7 +259,11 @@ export function toHtml(root: Node | undefined, theme: "dark" | "light", width: n
         esc(String(p.text)) +
         "</span>"
       );
-    if (n.t === "progressCircle")
+    if (n.t === "icon") {
+      const z = typeof p.size === "number" ? p.size : 14;
+      return `<span style="flex-shrink:0;width:${z}px;height:${z}px;border-radius:3px;background:${color(p.color) ?? color("icon-base")};opacity:${(typeof p.opacity === "number" ? p.opacity : 1) * 0.8}"></span>`;
+    }
+    if (n.t === "loader" || n.t === "progressCircle")
       return (
         '<span style="width:16px;height:16px;border-radius:50%;border:2px solid ' +
         color("icon-base") +
@@ -269,7 +285,8 @@ export function toHtml(root: Node | undefined, theme: "dark" | "light", width: n
     set("padding-top", size(p.pt));
     set("padding-right", size(p.pr));
     set("padding-bottom", size(p.pb));
-    if (p.border) css.push(`border:${p.borderWidth ?? 1}px solid ${color(p.border)}`);
+    if (p.border)
+      css.push(`border:${Math.max(1, Number(p.borderWidth ?? 1))}px solid ${color(p.border)}`);
     if (p.align) css.push(`align-items:${p.align === "center" ? "center" : `flex-${p.align}`}`);
     if (p.justify)
       css.push(`justify-content:${p.justify === "between" ? "space-between" : p.justify}`);
@@ -278,6 +295,19 @@ export function toHtml(root: Node | undefined, theme: "dark" | "light", width: n
     if (p.shrink === false || typeof p.w === "number") css.push("flex-shrink:0");
     if (p.minW === 0) css.push("min-width:0");
     if (n.t === "row" && p.gap === undefined) css.push("gap:0");
+    if (typeof p.py === "number") css.push(`padding-top:${p.py}px;padding-bottom:${p.py}px`);
+    set("padding-left", size(p.pl));
+    if (p.center) css.push("align-items:center;justify-content:center");
+    if (typeof p.opacity === "number") css.push(`opacity:${p.opacity}`);
+    if (n.t === "frame") css.push("position:relative;display:block");
+    const pin = p.pin as Record<string, number> | undefined;
+    if (pin) {
+      css.push("position:absolute");
+      for (const k of ["left", "right", "top", "bottom"])
+        if (typeof pin[k] === "number") css.push(`${k}:${pin[k]}px`);
+    }
+    if (Array.isArray(p.corners))
+      css.push(`border-radius:${(p.corners as number[]).map((c) => c + "px").join(" ")}`);
     return `<div style="${css.join(";")}">${n.children.map(render).join("")}</div>`;
   };
   return (

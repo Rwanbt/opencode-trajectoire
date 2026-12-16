@@ -1,40 +1,86 @@
-// Native Rune window plugin: a navigable trajectory of the agent, in the spirit of the
-// DeepSeek Harness trajectory view (turn ledger, overview strip, record inspector).
+// Native Rune window plugin: a navigable trajectory of the agent.
+// Visual language: the native Context tab of OpenCode Rune (tab.js, tab_charts.js,
+// tab_ledger.js, tab_shared.js) — same typography, cards, rails, ledger rows and dimming.
+// Behaviour: DeepSeek Harness's trajectory (turn ledger, three-lane timeline, inspector).
 // The server plugin records events; this file only draws them.
 const plugin = require("@opencode/plugin");
 const ui = require("@opencode/ui");
 
 const palette = require("./palette");
-const body = Object.freeze({ size: 13, weight: "regular", lineHeight: 18, tracking: -0.04 });
-const strong = Object.freeze({ size: 13, weight: "medium", lineHeight: 18, tracking: -0.04 });
-const sub = Object.freeze({ size: 12, weight: "regular", lineHeight: 16, tracking: -0.02 });
-const micro = Object.freeze({ size: 11, lineHeight: 14, tracking: 0.02, tabular: true });
-const badge = Object.freeze({ size: 10, weight: "medium", lineHeight: 14, tracking: 0.6 });
-const RPC = "erwan.opencode-trajectoire";
-const ROLE = 92;
-const INSPECT_LINES = 12;
-const POLL_MS = 1500;
 
-// Every record says what it is in words, never by colour alone.
-const ROLES = {
-  user: "UTILISATEUR",
-  step: "REQUÊTE",
-  reasoning: "RÉFLEXION",
-  text: "RÉPONSE",
-  tool: "OUTIL",
-  permission: "PERMISSION",
-  skill: "SKILL",
-  shell: "SHELL",
-  subagent: "SOUS-AGENT",
-  compaction: "COMPACTION",
-  retry: "NOUVEL ESSAI",
+// Typography and dividers from Context's tab_shared.js.
+const LINE = Object.freeze({ size: 13, weight: "regular", lineHeight: 16, tracking: -0.04 });
+const LINE_MED = Object.freeze({ size: 13, weight: "medium", lineHeight: 16, tracking: -0.04 });
+const SUB = Object.freeze({ size: 12, weight: "regular", lineHeight: 16, tracking: -0.02 });
+const MICRO = Object.freeze({ size: 11, weight: "regular", lineHeight: 14, tracking: 0.02 });
+const AXIS = Object.freeze({ size: 10, tabular: true });
+const DIVIDER = Object.freeze({ w: "full", h: 0.5, fill: "border-weak" });
+const DIVIDER_STRONG = Object.freeze({ w: "full", h: 0.5, fill: "border-base" });
+const CARD = Object.freeze({
+  w: "full",
+  radius: 6,
+  fill: "bg-base",
+  border: "border-base",
+  borderWidth: 0.5,
+  pad: 0.5,
+});
+const TRAY = Object.freeze({
+  w: "full",
+  px: 10,
+  pt: 8,
+  pb: 5,
+  gap: 4,
+  radius: 6,
+  fill: "surface-1",
+  border: "border-weak",
+  borderWidth: 0.5,
+});
+const CORNER = 5.5;
+const DIM_SEL = 0.54;
+
+const RPC = "erwan.opencode-trajectoire";
+const POLL_MS = 1500;
+const INSPECT_LINES = 12;
+
+// Canonical Desktop icons, as in Context's CAT_ICON.
+const CAT_ICON = {
+  shell: "console",
+  agents: "branch-out",
+  codemode: "code",
+  files: "file-document",
+  chat: "speech-bubble",
+  reasoning: "brain",
+  skills: "graduation-cap",
+  cm_catalog: "bullet-list",
+  mcp: "mcp",
+  media: "globe",
+  compaction: "archive",
+  reserve: "lock",
 };
-const STATUS = {
-  running: { glyph: "◌", word: "En cours", color: "accent" },
-  waiting: { glyph: "⏸", word: "En attente", color: "status-warning" },
-  ok: { glyph: "✓", word: "Réussi", color: "text-faint" },
-  error: { glyph: "✕", word: "Erreur", color: "status-danger" },
+const KIND_ICON = {
+  user: "comment",
+  reasoning: "brain",
+  text: "speech-bubble",
+  permission: "lock",
+  subagent: "branch-out",
+  compaction: "archive",
+  retry: "warning",
 };
+const KIND = {
+  user: "Demande",
+  step: "Requête",
+  reasoning: "Réflexion",
+  text: "Réponse",
+  tool: "Outil",
+  permission: "Permission",
+  skill: "Skill",
+  shell: "Shell",
+  subagent: "Sous-agent",
+  compaction: "Compaction",
+  retry: "Nouvel essai",
+};
+const DONE = { running: "En cours", ok: "Terminé", error: "Terminé avec erreurs" };
+const STATUS = { running: "En cours", waiting: "En attente", ok: "Réussi", error: "Erreur" };
 const FILTERS = [
   { id: "all", label: "Tout", test: () => true },
   { id: "tools", label: "Outils", test: (s) => s.kind === "tool" || s.kind === "shell" },
@@ -45,8 +91,14 @@ const FILTERS = [
     test: (s) => s.kind === "subagent" || s.category === "agents",
   },
 ];
+const LANES = [
+  { id: "input", label: "Entrée", kinds: ["user", "permission", "skill", "compaction", "retry"] },
+  { id: "model", label: "Modèle", kinds: ["step"] },
+  { id: "tools", label: "Outils", kinds: ["tool", "shell", "subagent"] },
+];
 
 const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
+const compact = (arr) => arr.filter(Boolean);
 
 function ms(value) {
   if (!Number.isFinite(value) || value < 0) return "—";
@@ -63,14 +115,68 @@ function count(n) {
   return n < 1e6 ? `${(n / 1000).toFixed(n < 1e4 ? 1 : 0)} k` : `${(n / 1e6).toFixed(1)} M`;
 }
 
-const tokenSum = (t) => (t ? t.input + t.output + t.reasoning : 0);
+const pct = (r) =>
+  r <= 0
+    ? "0%"
+    : r < 0.001
+      ? "<0.1%"
+      : r < 0.1
+        ? `${(r * 100).toFixed(1)}%`
+        : `${Math.round(r * 100)}%`;
 const isInstant = (s) => s.end !== undefined && s.end === s.start;
+const dur = (s, now) => (s.end ?? now) - s.start;
 const title = (s) =>
   s.kind === "tool" || s.kind === "skill" || s.kind === "subagent" ? s.name : s.detail || s.name;
+const iconOf = (s) => KIND_ICON[s.kind] || CAT_ICON[s.category] || "bullet-list";
 
-function lines(text, max) {
-  const all = String(text || "").split("\n");
-  return { shown: all.slice(0, max), hidden: Math.max(0, all.length - max) };
+function rText(text, w, props) {
+  return ui.row({ w, justify: "end", align: "center", shrink: false }, [ui.text(text, props)]);
+}
+
+function inlineDot() {
+  return ui.box({ w: 2, h: 2, center: true, shrink: false }, [
+    ui.box({ w: 2, h: 2, radius: 1, fill: "icon-weak" }),
+  ]);
+}
+
+const hGap = (w) => ui.box({ w, h: 1, shrink: false });
+
+// Context's modeBtn: quiet 11 px toggles in section headers.
+function modeBtn(key, label, active, onPress, help) {
+  return ui.row(
+    {
+      key,
+      role: "button",
+      focusable: true,
+      h: 18,
+      px: 4,
+      align: "center",
+      radius: 3,
+      hover: "surface-hover",
+      hoverTransition: 0.18,
+      label: help || label,
+      help: help || label,
+      selected: active,
+      onPress,
+    },
+    [
+      ui.text(label, {
+        size: 11,
+        weight: active ? "medium" : "regular",
+        lineHeight: 14,
+        color: active ? "text-muted" : "text-faint",
+        opacity: active ? 0.92 : 0.6,
+        noWrap: true,
+      }),
+    ],
+  );
+}
+
+function sectionHeader(left, right, props) {
+  return ui.row(
+    { w: "full", h: 20, align: "center", justify: "between", gap: 8, ...props },
+    right ? [left, right] : [left],
+  );
 }
 
 module.exports = plugin.defineWindow((ctx) => {
@@ -119,6 +225,7 @@ module.exports = plugin.defineWindow((ctx) => {
         if (!response.ok || !data || !Number.isFinite(data.now)) throw new Error("trace");
         if (!data.unchanged) entry.data = data.trace;
         entry.version = data.version;
+        entry.loaded = true;
         entry.offset = data.now - system.Now();
         entry.failed = false;
       } catch {
@@ -146,6 +253,15 @@ module.exports = plugin.defineWindow((ctx) => {
     return { entry, trace, now, duration: trace ? end - trace.start : 0 };
   }
 
+  const statusOf = (trace) =>
+    !trace
+      ? undefined
+      : trace.status === "running"
+        ? "running"
+        : trace.totals.errors || trace.status === "error"
+          ? "error"
+          : "ok";
+
   // Ordered records the user can navigate, after the active filter; subagent records follow
   // their parent call so Previous/Next walks the tree in reading order.
   function records(trace) {
@@ -153,8 +269,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const kids = new Map((trace.children || []).map((c) => [c.sessionId, c]));
     const out = [];
     for (const span of trace.spans) {
-      if (span.kind === "step") continue;
-      if (span.parentSpanId) continue;
+      if (span.kind === "step" || span.parentSpanId) continue;
       const nested = trace.spans.filter((x) => x.parentSpanId === span.id);
       const own = filter.test(span) || nested.some(filter.test);
       if (own) out.push({ span, depth: 0, turn: span.turn });
@@ -167,18 +282,19 @@ module.exports = plugin.defineWindow((ctx) => {
             if (c.kind !== "step" && (filter.id === "all" || filter.test(c)))
               out.push({ span: c, depth: 2, turn: span.turn, child: child.sessionId });
       }
-      if (span.kind === "subagent" && !own) continue;
     }
     for (const span of trace.spans)
       if (
         span.kind === "subagent" &&
         span.parentSpanId &&
-        !trace.spans.some((x) => x.id === span.parentSpanId)
+        !trace.spans.some((x) => x.id === span.parentSpanId) &&
+        filter.test(span)
       )
-        if (filter.test(span)) out.push({ span, depth: 0, turn: span.turn });
+        out.push({ span, depth: 0, turn: span.turn });
     return out;
   }
 
+  // ---------------------------------------------------------------- header button
   ctx.AddSlot({
     id: "meter",
     at: "session.header",
@@ -187,21 +303,18 @@ module.exports = plugin.defineWindow((ctx) => {
       const s = sessions.Routed();
       if (!s || props.active === false || (props.sessionId && props.sessionId !== s.id)) return;
       const { trace, duration } = state(s);
-      const status = trace
-        ? trace.totals.errors
-          ? "error"
-          : trace.status === "running"
-            ? "running"
-            : "ok"
-        : undefined;
+      const st = statusOf(trace);
       const label = trace
         ? `Trajectoire : ${plural(trace.totals.steps, "étape")}, ${plural(trace.totals.tools, "outil")}, ${ms(duration)}${trace.totals.errors ? `, ${plural(trace.totals.errors, "erreur")}` : ""}`
         : "Trajectoire de l’IA";
-      const children = [
-        ui.text(status ? STATUS[status].glyph : "◌", micro, {
-          color: status ? STATUS[status].color : "text-faint",
-        }),
-      ];
+      const lead =
+        st === "running"
+          ? ui.loader({ size: 14 })
+          : ui.icon(st === "error" ? "warning" : "timeline", {
+              size: 14,
+              color: st === "error" ? "status-danger" : "icon-weak",
+            });
+      const children = [lead];
       if (!props.compact)
         children.push(
           ui.text(`Trace ${trace ? trace.totals.tools : "—"}`, {
@@ -233,213 +346,266 @@ module.exports = plugin.defineWindow((ctx) => {
     },
   });
 
-  function chip(key, text, active, onPress, label) {
-    return ui.row(
-      {
-        key,
-        role: "button",
-        focusable: true,
-        h: 26,
-        px: 9,
-        radius: 6,
-        align: "center",
-        fill: active ? "surface-3" : undefined,
-        border: active ? "border-base" : "border-weak",
-        borderWidth: 0.5,
-        hover: "surface-hover",
-        press: "surface-press",
-        label: label || text,
-        help: label || text,
-        selected: active,
-        onPress,
-      },
-      [ui.text(text, sub, { color: active ? "text-chrome" : "text-muted", noWrap: true })],
-    );
-  }
-
-  function toolbar(trace) {
-    const allFolded = trace.turns.length > 0 && trace.turns.every((t) => view.folded.has(t.n));
-    return ui.row({ w: "full", gap: 6, align: "center", wrap: true }, [
-      ...FILTERS.map((f) =>
-        chip(
-          `filter-${f.id}`,
-          f.label,
-          view.filter === f.id,
-          () => {
-            view.filter = f.id;
-            view.selected = undefined;
+  // ---------------------------------------------------------------- 1. header + rail
+  function header(trace, entry, pal, duration, s) {
+    const st = statusOf(trace);
+    const lead =
+      st === "running"
+        ? ui.loader({ size: 16 })
+        : ui.icon(st === "error" ? "warning" : "check", {
+            size: 16,
+            color: st === "error" ? "status-danger" : "icon-base",
+          });
+    const actions = trace.spans.filter((x) => x.kind !== "step").length;
+    const headTop = ui.row({ w: "full", align: "center", justify: "between", gap: 8 }, [
+      ui.row(
+        {
+          align: "center",
+          gap: 0,
+          shrink: true,
+          minW: 0,
+          label: `${STATUS[st]}, ${ms(duration)}`,
+          help: STATUS[st],
+        },
+        compact([
+          lead,
+          hGap(7),
+          ui.text(ms(duration), {
+            size: 16,
+            weight: "medium",
+            lineHeight: 20,
+            tracking: -0.04,
+            tabular: true,
+            color: "text-chrome",
+            noWrap: true,
+          }),
+          hGap(7),
+          inlineDot(),
+          hGap(7),
+          ui.text(DONE[st], {
+            ...LINE_MED,
+            color: st === "error" ? "status-danger" : "text-chrome",
+            noWrap: true,
+          }),
+          hGap(7),
+          inlineDot(),
+          hGap(7),
+          ui.text(plural(actions, "action"), {
+            ...LINE,
+            tabular: true,
+            color: "text-muted",
+            noWrap: true,
+          }),
+        ]),
+      ),
+      ui.row(
+        {
+          key: "trajectoire-read",
+          role: "button",
+          focusable: true,
+          h: 24,
+          px: 7,
+          center: true,
+          radius: 4,
+          hover: "surface-hover",
+          hoverTransition: 0.18,
+          label: "Actualiser la trajectoire",
+          help: "Actualiser la trajectoire",
+          onPress: () => {
+            read(s, true);
             fire();
           },
-          `Afficher : ${f.label}`,
-        ),
-      ),
-      ui.spacer(),
-      chip(
-        "fold-turns",
-        allFolded ? "⊞ Tours" : "⊟ Tours",
-        false,
-        () => {
-          if (allFolded) view.folded.clear();
-          else for (const t of trace.turns) view.folded.add(t.n);
-          fire();
         },
-        allFolded ? "Déplier tous les tours" : "Replier tous les tours",
-      ),
-      chip(
-        "duration-mode",
-        view.equal ? "≡ Séquence" : "◷ Chronologie",
-        false,
-        () => {
-          view.equal = !view.equal;
-          fire();
-        },
-        view.equal
-          ? "Frise en séquence, une colonne par action ; passer en chronologie réelle"
-          : "Frise en chronologie réelle ; passer en séquence",
+        [
+          ui.text(entry.busy ? "Lecture…" : "Actualiser", {
+            size: 11,
+            color: "text-faint",
+            noWrap: true,
+          }),
+        ],
       ),
     ]);
+    // Rail: where the time went, by category, like Context's share bar.
+    const by = new Map();
+    for (const x of trace.spans) {
+      if (x.kind === "step" || x.kind === "text" || x.parentSpanId) continue;
+      by.set(x.category, (by.get(x.category) || 0) + Math.max(1, dur(x, Date.now())));
+    }
+    const segs = [...by.entries()].sort((a, b) => b[1] - a[1]);
+    const total = segs.reduce((a, b) => a + b[1], 0) || 1;
+    const rail = ui.frame(
+      {
+        key: "u-rail",
+        w: "full",
+        h: 8,
+        shrink: false,
+        help: segs.map(([c, v]) => `${palette.cat(pal, c).short} ${pct(v / total)}`).join(" · "),
+      },
+      [
+        ui.box({ pin: { left: 0, right: 0, top: 2 }, h: 4, radius: 1.5, fill: "surface-2" }),
+        ui.row(
+          { pin: { left: 0, right: 0, top: 2 }, h: 4, gap: 1, align: "center" },
+          segs.map(([c, v]) =>
+            ui.box({
+              key: `rs-${c}`,
+              grow: v,
+              h: 4,
+              radius: 1,
+              fill: palette.cat(pal, c).dotHex,
+              opacity: 0.92,
+            }),
+          ),
+        ),
+      ],
+    );
+    const tk = trace.totals.tokens;
+    const meta = ui.text(
+      compact([
+        trace.agent,
+        trace.model,
+        `${count(tk.input + tk.cacheRead + tk.cacheWrite)} lus`,
+        `${count(tk.output + tk.reasoning)} générés`,
+        trace.totals.cost > 0
+          ? ctx.GetService("I18n").Number(trace.totals.cost, { style: "currency" })
+          : undefined,
+      ]).join(" · "),
+      { ...MICRO, tabular: true, color: "text-faint", truncate: true, shrink: true, minW: 0 },
+    );
+    return ui.col({ key: "u-head", w: "full", gap: 8 }, [headTop, rail, meta]);
   }
 
-  function tone(pal, span) {
-    return span.status === "error" ? "status-danger" : palette.cat(pal, span.category).dotHex;
-  }
-
-  // Timeline frieze modelled on DeepSeek Harness's overview (a Chrome Network-style plot):
-  // three named lanes (input, model, tools), one bar per record at its real start and
-  // duration, long idle pauses compressed, turn bands above, a time axis below.
-  // Bars are buttons: a click opens the record; a turn band focuses that turn.
-  const LANES = [
-    { id: "input", label: "Entrée", kinds: ["user", "permission", "skill", "compaction", "retry"] },
-    { id: "model", label: "Modèle", kinds: ["step"] },
-    { id: "tools", label: "Outils", kinds: ["tool", "shell", "subagent"] },
-  ];
-  const LABEL_W = 48;
-  const BAR_H = 8;
-  const LANE_H = 14;
+  // ---------------------------------------------------------------- 2. timeline tray
+  // DeepSeek Harness's overview in Context's tray: three named lanes, bars at their real
+  // start and duration, idle pauses compressed, turn bands above, a 10 px axis below.
+  const LABEL_W = 44;
+  const BAR_H = 6;
 
   function friseRecords(trace) {
     const filter = FILTERS.find((x) => x.id === view.filter) || FILTERS[0];
     return trace.spans
-      .filter((sp) => LANES.some((l) => l.kinds.includes(sp.kind)))
-      .filter((sp) => sp.kind === "step" || view.filter === "all" || filter.test(sp))
-      .sort((x, y) => x.start - y.start);
+      .filter((x) => LANES.some((l) => l.kinds.includes(x.kind)))
+      .filter((x) => x.kind === "step" || view.filter === "all" || filter.test(x))
+      .sort((a, b) => a.start - b.start);
   }
 
-  // Maps times to x. Pauses longer than IDLE_MS between busy periods shrink to GAP_PX,
-  // so a session left idle for an hour does not crush its records into a line.
   function projection(spans, now, width) {
     const IDLE_MS = 2000;
     const GAP_PX = 6;
     if (view.equal) {
       const slot = width / Math.max(1, spans.length);
-      const index = new Map(spans.map((sp, i) => [sp.id, i]));
+      const index = new Map(spans.map((x, i) => [x.id, i]));
       return {
-        x: (sp) => (index.get(sp.id) ?? 0) * slot,
-        w: () => Math.max(2, Math.min(slot - 1, 10)),
-        at: null,
+        x: (x) => (index.get(x.id) ?? 0) * slot,
+        w: () => Math.max(2, Math.min(slot - 1, 8)),
+        busy: [],
       };
     }
     const busy = [];
-    for (const sp of spans) {
-      const e = Math.max(sp.start + 1, sp.end ?? now);
+    for (const x of spans) {
+      const e = Math.max(x.start + 1, x.end ?? now);
       const last = busy[busy.length - 1];
-      if (last && sp.start <= last.end + IDLE_MS) last.end = Math.max(last.end, e);
-      else busy.push({ start: sp.start, end: e });
+      if (last && x.start <= last.end + IDLE_MS) last.end = Math.max(last.end, e);
+      else busy.push({ start: x.start, end: e });
     }
     const gaps = Math.max(0, busy.length - 1) * GAP_PX;
     const total = busy.reduce((sum, r) => sum + (r.end - r.start), 0) || 1;
     const scale = Math.max(0, width - gaps) / total;
     const at = (t) => {
-      let x = 0;
+      let pos = 0;
       for (const r of busy) {
-        if (t <= r.end) return x + Math.max(0, t - r.start) * scale;
-        x += (r.end - r.start) * scale + GAP_PX;
+        if (t <= r.end) return pos + Math.max(0, t - r.start) * scale;
+        pos += (r.end - r.start) * scale + GAP_PX;
       }
-      return Math.min(width, x - GAP_PX);
+      return Math.min(width, pos - GAP_PX);
     };
     return {
-      x: (sp) => at(sp.start),
-      w: (sp) => Math.max(2, at(Math.max(sp.start + 1, sp.end ?? now)) - at(sp.start)),
-      at,
+      x: (x) => at(x.start),
+      w: (x) => Math.max(2, at(Math.max(x.start + 1, x.end ?? now)) - at(x.start)),
       busy,
     };
   }
 
   function laneRows(items, width) {
-    // Overlapping records (parallel calls) go to extra sub-rows instead of hiding each other.
+    // Parallel records go to extra sub-rows; bars widened to 2 px may touch without overlapping.
     const rows = [];
     for (const it of items) {
-      // Bars widened to the 2 px minimum may touch their neighbour; that is not an overlap.
       let row = rows.find((r) => r.cursor <= it.x + 3);
       if (!row) {
         row = { cursor: 0, cells: [] };
         rows.push(row);
       }
       const x = Math.max(it.x, row.cursor);
+      if (x >= width) continue;
       if (x > row.cursor) row.cells.push(ui.box({ w: x - row.cursor, h: BAR_H }));
       const w = Math.max(1, Math.min(it.w - (x - it.x), width - x));
-      if (w <= 0 || x >= width) continue;
       row.cells.push(it.node(w));
       row.cursor = x + w;
     }
     return rows.length ? rows : [{ cells: [] }];
   }
 
+  function select(trace, sp) {
+    view.selected =
+      sp.kind === "step" ? (trace.spans.find((x) => x.stepId === sp.id)?.id ?? sp.id) : sp.id;
+    view.folded.delete(sp.turn);
+    fire();
+  }
+
   function frise(trace, pal, width, now) {
     const spans = friseRecords(trace);
     if (!spans.length) return [];
-    const plotW = Math.max(40, width - LABEL_W - 6);
+    const plotW = Math.max(40, width - 20 - LABEL_W - 6);
     const proj = projection(spans, now, plotW);
     const focus = view.focusTurn;
-    const color = (sp) => {
-      if (sp.status === "error") return palette.hex(pal.danger);
-      if (sp.kind === "step") return palette.cat(pal, "agents").dotHex;
-      if (sp.kind === "user") return palette.hex(pal.accent);
-      if (sp.kind === "permission") return palette.hex(pal.warning);
-      return palette.cat(pal, sp.category).dotHex;
+    const sel = view.selected;
+    const color = (x) => {
+      if (x.status === "error") return "status-danger";
+      if (x.kind === "step") return palette.cat(pal, "agents").dotHex;
+      if (x.kind === "user") return palette.cat(pal, "chat").dotHex;
+      if (x.kind === "permission") return palette.cat(pal, "reserve").dotHex;
+      return palette.cat(pal, x.category).dotHex;
     };
-    const dim = (hex) => palette.hex(palette.mix(pal.layer1, parse(hex), 0.28));
-    const bar = (sp) => (w) => {
-      const selected = view.selected === sp.id;
-      const faded = focus !== undefined && sp.turn !== focus;
-      const fill = faded ? dim(color(sp)) : color(sp);
-      const dur = isInstant(sp) ? "instantané" : ms((sp.end ?? now) - sp.start);
-      const label = `${ROLES[sp.kind] || sp.kind} ${title(sp)} · ${dur} · ${STATUS[sp.status].word}`;
+    const bar = (x) => (w) => {
+      const isSel =
+        sel === x.id ||
+        (x.kind === "step" && trace.spans.some((y) => y.id === sel && y.stepId === x.id));
+      const dim = (focus !== undefined && x.turn !== focus) || (sel !== undefined && !isSel);
+      const label = `${KIND[x.kind]} ${title(x)} · ${isInstant(x) ? "instantané" : ms(dur(x, now))} · ${STATUS[x.status]}`;
       const props = {
-        key: `fr-${sp.id}`,
+        key: `fr-${x.id}`,
         role: "button",
         focusable: true,
         w,
         h: BAR_H,
-        radius: 1.5,
-        fill,
-        border: selected ? "text-chrome" : undefined,
-        borderWidth: selected ? 1 : 0,
+        radius: 1,
+        fill: isSel ? "surface-inverse" : color(x),
+        opacity: dim ? 0.3 : 0.92,
+        hover: "surface-hover",
         label,
-        help: `${label}\n+${ms(sp.start - trace.start)}${sp.firstToken ? ` · 1er token après ${ms(sp.firstToken - sp.start)}` : ""}`,
-        onPress: () => select(trace, sp),
+        help: `${label}\n+${ms(x.start - trace.start)}${x.firstToken ? ` · 1er token après ${ms(x.firstToken - x.start)}` : ""}`,
+        onPress: () => select(trace, x),
       };
-      // A model request shows its wait before the first token lighter, like DeepSeek's TTFT split.
-      if (sp.kind === "step" && sp.firstToken && !faded) {
+      // A model request shows its wait for the first token lighter, like DeepSeek's TTFT split.
+      if (x.kind === "step" && x.firstToken && !isSel) {
         const ttft = Math.min(
           w - 1,
-          Math.max(1, (w * (sp.firstToken - sp.start)) / Math.max(1, (sp.end ?? now) - sp.start)),
+          Math.max(1, (w * (x.firstToken - x.start)) / Math.max(1, dur(x, now))),
         );
-        return ui.row(props, [
-          ui.box({ w: ttft, h: BAR_H, fill: dim(fill) }),
-          ui.box({ w: Math.max(1, w - ttft), h: BAR_H, fill }),
+        return ui.row({ ...props, fill: undefined }, [
+          ui.box({ w: ttft, h: BAR_H, radius: 1, fill: color(x), opacity: 0.4 }),
+          ui.box({ w: Math.max(1, w - ttft), h: BAR_H, radius: 1, fill: color(x) }),
         ]);
       }
       return ui.box(props);
     };
     const lanes = LANES.map((lane) => {
       const items = spans
-        .filter((sp) => lane.kinds.includes(sp.kind))
-        .map((sp) => ({ x: proj.x(sp), w: proj.w(sp), node: bar(sp) }));
+        .filter((x) => lane.kinds.includes(x.kind))
+        .map((x) => ({ x: proj.x(x), w: proj.w(x), node: bar(x) }));
       const rows = laneRows(items, plotW);
       return ui.row({ w: "full", gap: 6, align: "start" }, [
-        ui.row({ w: LABEL_W, h: LANE_H, align: "center", justify: "end", shrink: false }, [
-          ui.text(lane.label, micro, { color: "text-muted", noWrap: true }),
+        ui.row({ w: LABEL_W, h: BAR_H + 6, align: "center", justify: "end", shrink: false }, [
+          ui.text(lane.label, { ...AXIS, color: "text-faint", noWrap: true }),
         ]),
         ui.col(
           { w: plotW, gap: 2, pt: 3, pb: 3, shrink: false },
@@ -447,15 +613,14 @@ module.exports = plugin.defineWindow((ctx) => {
         ),
       ]);
     });
-    // Turn bands: where each turn sits on the plot, clickable to focus it.
     const bands = [];
     let cursor = 0;
     for (const turn of trace.turns) {
-      const own = spans.filter((sp) => sp.turn === turn.n);
+      const own = spans.filter((x) => x.turn === turn.n);
       if (!own.length) continue;
       const x0 = Math.min(...own.map(proj.x));
-      const x1 = Math.max(...own.map((sp) => proj.x(sp) + proj.w(sp)));
-      if (x0 > cursor) bands.push(ui.box({ w: x0 - cursor, h: 18 }));
+      const x1 = Math.max(...own.map((x) => proj.x(x) + proj.w(x)));
+      if (x0 > cursor) bands.push(ui.box({ w: x0 - cursor, h: 16 }));
       const w = Math.max(14, x1 - Math.max(x0, cursor));
       const active = focus === turn.n;
       bands.push(
@@ -465,14 +630,13 @@ module.exports = plugin.defineWindow((ctx) => {
             role: "button",
             focusable: true,
             w,
-            h: 18,
+            h: 16,
             px: 4,
             radius: 3,
             align: "center",
             fill: active ? "surface-3" : "surface-2",
-            border: active ? "text-muted" : "border-weak",
-            borderWidth: 0.5,
             hover: "surface-hover",
+            hoverTransition: 0.18,
             label: active
               ? `Tour ${turn.n} isolé ; afficher tous les tours`
               : `Isoler le tour ${turn.n}`,
@@ -485,7 +649,8 @@ module.exports = plugin.defineWindow((ctx) => {
             },
           },
           [
-            ui.text(w > 40 ? `Tour ${turn.n}` : `T${turn.n}`, micro, {
+            ui.text(w > 40 ? `Tour ${turn.n}` : `T${turn.n}`, {
+              ...AXIS,
               color: active ? "text-chrome" : "text-muted",
               noWrap: true,
               truncate: true,
@@ -497,425 +662,537 @@ module.exports = plugin.defineWindow((ctx) => {
       );
       cursor = Math.max(x0, cursor) + w;
     }
-    const last = Math.max(...spans.map((sp) => sp.end ?? now));
-    const axis = ui.row({ w: "full", gap: 6, align: "center" }, [
-      ui.box({ w: LABEL_W, shrink: false }),
-      ui.row({ w: plotW, justify: "between", align: "center", shrink: false }, [
-        ui.text("0 s", micro, { color: "text-faint" }),
-        ui.text(
-          view.equal ? "ordre des actions" : proj.busy.length > 1 ? "pauses compressées" : "",
-          micro,
-          { color: "text-faint" },
-        ),
-        ui.text(ms(last - trace.start), micro, { color: "text-faint" }),
-      ]),
-    ]);
-    return [
-      ui.col(
-        {
-          key: "frise",
-          w: "full",
-          gap: 2,
-          radius: 6,
-          fill: "surface-1",
-          border: "border-weak",
-          borderWidth: 0.5,
-          pt: 6,
-          pb: 6,
-          pr: 6,
-          label: "Frise chronologique de la session",
-        },
-        [
-          ui.row({ w: "full", gap: 6, align: "center" }, [
-            ui.row({ w: LABEL_W, justify: "end", shrink: false }, [
-              ui.text("Tours", micro, { color: "text-faint" }),
-            ]),
-            ui.row({ w: plotW, h: 18, gap: 0, align: "center", shrink: false }, bands),
-          ]),
-          ...lanes,
-          axis,
-        ],
-      ),
-    ];
-  }
-
-  function parse(hex) {
-    const h = hex.slice(1);
-    return {
-      r: parseInt(h.slice(0, 2), 16),
-      g: parseInt(h.slice(2, 4), 16),
-      b: parseInt(h.slice(4, 6), 16),
-      a: 255,
-    };
-  }
-
-  function select(trace, sp) {
-    view.selected =
-      sp.kind === "step" ? (trace.spans.find((x) => x.stepId === sp.id)?.id ?? sp.id) : sp.id;
-    view.folded.delete(sp.turn);
-    fire();
-  }
-
-  function field(label, value, color) {
-    return ui.row({ w: "full", gap: 8, align: "start" }, [
-      ui.box({ w: 72, shrink: false }, [ui.text(label, micro, { color: "text-faint" })]),
-      ui.text(value, sub, { color: color || "text-chrome", shrink: true, minW: 0 }),
-    ]);
-  }
-
-  function block(id, label, text, color) {
-    const open = view.full.has(id);
-    const { shown, hidden } = lines(text, open ? 400 : INSPECT_LINES);
-    const rows = [
-      ui.text(label, micro, { color: "text-faint" }),
-      ui.col(
-        {
-          w: "full",
-          radius: 6,
-          fill: "bg-base",
-          border: "border-weak",
-          borderWidth: 0.5,
-          px: 10,
-          pt: 8,
-          pb: 8,
-          gap: 0,
-        },
-        shown.map((l) => ui.text(l || " ", sub, { color: color || "text-chrome" })),
-      ),
-    ];
-    if (hidden || open)
-      rows.push(
-        chip(
-          `more-${id}`,
-          open ? "Réduire" : `Afficher ${plural(hidden, "ligne")} de plus`,
-          false,
+    const last = Math.max(...spans.map((x) => x.end ?? now));
+    const hdr = sectionHeader(
+      ui.text("Frise", { ...SUB, color: "text-muted" }),
+      ui.row({ gap: 2 }, [
+        modeBtn(
+          "mode-time",
+          "Temps",
+          !view.equal,
           () => {
-            if (open) view.full.delete(id);
-            else view.full.add(id);
+            view.equal = false;
             fire();
           },
+          "Frise en temps réel, pauses compressées",
         ),
-      );
-    return ui.col({ w: "full", gap: 4 }, rows);
+        modeBtn(
+          "duration-mode",
+          "Séquence",
+          view.equal,
+          () => {
+            view.equal = !view.equal;
+            fire();
+          },
+          "Frise en séquence, une colonne par action",
+        ),
+      ]),
+    );
+    const card = ui.col({ key: "frise", ...TRAY, label: "Frise chronologique de la session" }, [
+      ui.row({ w: "full", gap: 6, align: "center" }, [
+        ui.row({ w: LABEL_W, justify: "end", shrink: false }, [
+          ui.text("Tours", { ...AXIS, color: "text-faint" }),
+        ]),
+        ui.row({ w: plotW, h: 16, gap: 0, align: "center", shrink: false }, bands),
+      ]),
+      ...lanes,
+      ui.row({ w: "full", gap: 6, align: "center" }, [
+        ui.box({ w: LABEL_W, shrink: false }),
+        ui.row({ w: plotW, justify: "between", align: "center", shrink: false }, [
+          ui.text("0 s", { ...AXIS, color: "text-faint" }),
+          ui.text(
+            view.equal ? "ordre des actions" : proj.busy.length > 1 ? "pauses compressées" : "",
+            { ...AXIS, color: "text-faint" },
+          ),
+          ui.text(ms(last - trace.start), { ...AXIS, color: "text-muted" }),
+        ]),
+      ]),
+    ]);
+    return [ui.col({ key: "sec-time", w: "full", gap: 4 }, [hdr, card])];
   }
 
-  function inspector(list, trace, pal, now) {
+  // ---------------------------------------------------------------- 3. ledger
+  function drillField(label, value, color) {
+    return ui.row({ w: "full", gap: 8, align: "start" }, [
+      ui.box({ w: 64, shrink: false }, [ui.text(label, { ...MICRO, color: "text-faint" })]),
+      ui.text(value, { ...SUB, color: color || "text-chrome", shrink: true, minW: 0, wrap: true }),
+    ]);
+  }
+
+  function drillBlock(id, label, text, color) {
+    const open = view.full.has(id);
+    const all = String(text || "").split("\n");
+    const shown = all.slice(0, open ? 400 : INSPECT_LINES);
+    const hidden = Math.max(0, all.length - shown.length);
+    return ui.col(
+      { w: "full", gap: 4 },
+      compact([
+        ui.text(label, { ...MICRO, color: "text-faint" }),
+        ui.col(
+          {
+            w: "full",
+            radius: 4,
+            fill: "bg-base",
+            border: "border-weak",
+            borderWidth: 0.5,
+            px: 8,
+            py: 6,
+          },
+          shown.map((l) =>
+            ui.text(l || " ", { ...SUB, color: color || "text-chrome", wrap: true }),
+          ),
+        ),
+        (hidden > 0 || open) &&
+          ui.row(
+            {
+              key: `more-${id}`,
+              role: "button",
+              focusable: true,
+              h: 24,
+              align: "center",
+              hover: "surface-hover",
+              hoverTransition: 0.14,
+              label: open ? "Réduire" : `Afficher ${plural(hidden, "ligne")} de plus`,
+              onPress: () => {
+                if (open) view.full.delete(id);
+                else view.full.add(id);
+                fire();
+              },
+            },
+            [
+              ui.text(open ? "Réduire" : `Afficher ${plural(hidden, "ligne")} de plus`, {
+                ...MICRO,
+                tabular: true,
+                color: "text-faint",
+              }),
+            ],
+          ),
+      ]),
+    );
+  }
+
+  // Context's drilldown: the selected row opens a surface-1 panel right under it.
+  function inspector(list, trace, now) {
     const index = list.findIndex((r) => r.span.id === view.selected);
-    if (index < 0) return [];
+    if (index < 0) return null;
     const { span, child } = list[index];
-    const st = STATUS[span.status];
     const go = (i) => () => {
       view.selected = list[i].span.id;
       view.folded.delete(list[i].turn);
       fire();
     };
-    const head = ui.row({ w: "full", gap: 8, align: "center" }, [
-      ui.box({ w: 8, h: 8, radius: 4, fill: tone(pal, span) }),
-      ui.text(ROLES[span.kind] || span.kind, badge, { color: "text-muted", noWrap: true }),
-      ui.text(title(span), strong, { color: "text-chrome", truncate: true, shrink: true, minW: 0 }),
-      ui.spacer(),
-      ui.button({
-        key: "insp-prev",
-        text: "◀",
-        variant: "ghost-muted",
-        size: "small",
-        disabled: index === 0,
-        label: "Enregistrement précédent",
-        onPress: index > 0 ? go(index - 1) : undefined,
-      }),
-      ui.text(`${index + 1} / ${list.length}`, micro, { color: "text-faint", noWrap: true }),
-      ui.button({
-        key: "insp-next",
-        text: "▶",
-        variant: "ghost-muted",
-        size: "small",
-        disabled: index === list.length - 1,
-        label: "Enregistrement suivant",
-        onPress: index < list.length - 1 ? go(index + 1) : undefined,
-      }),
-      ui.button({
-        key: "insp-close",
-        text: "✕",
-        variant: "ghost-muted",
-        size: "small",
-        label: "Fermer l’inspecteur",
-        onPress: () => {
-          view.selected = undefined;
-          fire();
-        },
-      }),
-    ]);
-    const meta = [
-      field(
-        "Statut",
-        `${st.glyph} ${st.word}`,
-        st.color === "text-faint" ? "text-chrome" : st.color,
-      ),
-      field("Tour", String(span.turn)),
-      field("Début", `+${ms(span.start - trace.start)}`),
-      field("Durée", isInstant(span) ? "instantané" : ms((span.end ?? now) - span.start)),
-    ];
-    if (child)
-      meta.push(
-        field("Sous-agent", trace.children.find((c) => c.sessionId === child)?.agent || child),
-      );
-    if (span.tokens)
-      meta.push(
-        field(
-          "Tokens",
-          `${count(span.tokens.input)} entrée · ${count(span.tokens.output)} sortie · ${count(span.tokens.cacheRead)} cache`,
-        ),
-      );
-    if (span.cost)
-      meta.push(field("Coût", ctx.GetService("I18n").Number(span.cost, { style: "currency" })));
-    const parts = [head, ui.col({ w: "full", gap: 3 }, meta)];
-    if (span.error) parts.push(block(`${span.id}:err`, "Erreur", span.error, "status-danger"));
-    if (span.input) parts.push(block(`${span.id}:in`, "Entrée", span.input));
-    if (span.output) parts.push(block(`${span.id}:out`, "Sortie", span.output));
-    if (!span.input && !span.output && !span.error && span.detail)
-      parts.push(block(`${span.id}:d`, "Détail", span.detail));
-    return [
-      ui.col(
+    const nav = (key, text, enabled, onPress, label) =>
+      ui.row(
         {
-          key: "inspector",
-          w: "full",
-          radius: 8,
-          fill: "surface-1",
-          border: "border-base",
-          borderWidth: 0.5,
-          px: 12,
-          pt: 10,
-          pb: 12,
-          gap: 10,
-          label: `Inspecteur : ${title(span)}`,
+          key,
+          role: "button",
+          focusable: true,
+          h: 22,
+          px: 6,
+          radius: 3,
+          align: "center",
+          hover: enabled ? "surface-hover" : undefined,
+          hoverTransition: 0.14,
+          disabled: !enabled,
+          label,
+          onPress: enabled ? onPress : undefined,
         },
-        parts,
+        [
+          ui.text(text, {
+            ...MICRO,
+            color: enabled ? "text-muted" : "text-faint",
+            opacity: enabled ? 1 : 0.5,
+            noWrap: true,
+          }),
+        ],
+      );
+    const meta = compact([
+      drillField(
+        "Statut",
+        STATUS[span.status],
+        span.status === "error" ? "status-danger" : undefined,
       ),
-    ];
+      drillField("Tour", String(span.turn)),
+      drillField("Début", `+${ms(span.start - trace.start)}`),
+      drillField("Durée", isInstant(span) ? "instantané" : ms(dur(span, now))),
+      child &&
+        drillField(
+          "Sous-agent",
+          (trace.children.find((c) => c.sessionId === child) || {}).agent || child,
+        ),
+      span.tokens &&
+        drillField(
+          "Tokens",
+          `${count(span.tokens.input + span.tokens.cacheRead)} lus · ${count(span.tokens.output)} générés`,
+        ),
+      span.cost
+        ? drillField("Coût", ctx.GetService("I18n").Number(span.cost, { style: "currency" }))
+        : null,
+    ]);
+    const blocks = compact([
+      span.error && drillBlock(`${span.id}:err`, "Erreur", span.error, "status-danger"),
+      span.input && drillBlock(`${span.id}:in`, "Entrée", span.input),
+      span.output && drillBlock(`${span.id}:out`, "Sortie", span.output),
+      !span.input &&
+        !span.output &&
+        !span.error &&
+        span.detail &&
+        drillBlock(`${span.id}:d`, "Détail", span.detail),
+    ]);
+    return ui.col(
+      {
+        key: "inspector",
+        w: "full",
+        pl: 33,
+        pr: 12,
+        pt: 6,
+        pb: 10,
+        gap: 8,
+        fill: "surface-1",
+        label: `Inspecteur : ${title(span)}`,
+      },
+      [
+        ui.row({ w: "full", align: "center", gap: 4 }, [
+          ui.text(`${KIND[span.kind]} · ${index + 1} / ${list.length}`, {
+            ...MICRO,
+            tabular: true,
+            color: "text-faint",
+            grow: 1,
+          }),
+          nav("insp-prev", "Précédent", index > 0, go(index - 1), "Enregistrement précédent"),
+          nav(
+            "insp-next",
+            "Suivant",
+            index < list.length - 1,
+            go(index + 1),
+            "Enregistrement suivant",
+          ),
+          nav(
+            "insp-close",
+            "Fermer",
+            true,
+            () => {
+              view.selected = undefined;
+              fire();
+            },
+            "Fermer l’inspecteur",
+          ),
+        ]),
+        ui.col({ w: "full", gap: 3 }, meta),
+        ...blocks,
+      ],
+    );
   }
 
-  function recordRow(r, trace, pal, now) {
+  function ledgerRow(r, trace, pal, now, first, last, turnDur) {
     const { span, depth } = r;
-    const st = STATUS[span.status];
-    const selected = view.selected === span.id;
-    const role = ROLES[span.kind] || span.kind.toUpperCase();
+    const sel = view.selected;
+    const isSel = sel === span.id;
+    const dimmed = sel !== undefined && !isSel;
+    const alpha = dimmed ? DIM_SEL : 1;
     const isAgent = span.kind === "subagent";
     const child =
       isAgent && (trace.children || []).find((c) => c.sessionId === span.childSessionId);
     const open = isAgent && view.openAgents.has(span.id);
-    const main =
-      span.kind === "tool" || span.kind === "skill" || isAgent
-        ? span.name
-        : span.detail || span.name;
-    const second =
-      span.kind === "tool" || span.kind === "skill"
-        ? span.detail
-        : isAgent
-          ? span.detail
-          : undefined;
-    const dur =
+    const st = palette.cat(pal, span.category);
+    const error = span.status === "error";
+    const name = title(span);
+    const hint = span.kind === "tool" || span.kind === "skill" || isAgent ? span.detail : undefined;
+    const time =
       span.status === "waiting"
         ? "attente"
-        : isInstant(span)
-          ? ""
-          : ms((span.end ?? now) - span.start);
-    const cells = [
-      ui.box({ w: depth * 14, shrink: false }),
-      ui.row({ w: ROLE, gap: 6, align: "center", shrink: false }, [
-        ui.box({ w: 6, h: 6, radius: 3, fill: tone(pal, span) }),
-        ui.text(role, badge, {
-          color: "text-muted",
-          noWrap: true,
-          truncate: true,
-          shrink: true,
-          minW: 0,
-        }),
-      ]),
-      ui.col(
-        { grow: 1, minW: 0, gap: 1 },
-        [
-          ui.row(
-            { w: "full", gap: 6, align: "center" },
-            [
-              isAgent ? ui.text(open ? "▾" : "▸", sub, { color: "text-muted" }) : undefined,
-              // Prompts and replies wrap so they read in full; call names stay on one line.
-              ui.text(main, span.kind === "tool" || isAgent ? strong : body, {
-                color: "text-chrome",
-                truncate: span.kind !== "user" && span.kind !== "text",
-                shrink: true,
-                minW: 0,
-              }),
-            ].filter(Boolean),
-          ),
-          second
-            ? ui.text(second, sub, { color: "text-muted", truncate: true, shrink: true, minW: 0 })
-            : undefined,
-          span.error
-            ? ui.text(span.error, sub, {
-                color: "status-danger",
-                truncate: true,
-                shrink: true,
-                minW: 0,
-              })
-            : undefined,
-          child
-            ? ui.text(
-                `${plural(child.totals.tools, "outil")} · ${count(tokenSum(child.totals.tokens))} tokens`,
-                micro,
-                { color: "text-faint" },
-              )
-            : undefined,
-        ].filter(Boolean),
-      ),
-      ui.row({ w: 74, gap: 5, align: "center", justify: "end", shrink: false }, [
-        ui.text(dur, micro, {
-          color: span.status === "error" ? "status-danger" : "text-faint",
-          noWrap: true,
-        }),
-        ui.text(st.glyph, sub, { color: st.color, noWrap: true }),
-      ]),
-    ];
-    return ui.row(
+        : span.status === "running"
+          ? "…"
+          : isInstant(span)
+            ? ""
+            : ms(dur(span, now));
+    const share = isInstant(span) ? "" : pct(dur(span, now) / Math.max(1, turnDur));
+    const corners =
+      first && last
+        ? [CORNER, CORNER, CORNER, CORNER]
+        : first
+          ? [CORNER, CORNER, 0, 0]
+          : last && !isSel
+            ? [0, 0, CORNER, CORNER]
+            : undefined;
+    const label = `${KIND[span.kind]} ${name}${hint ? `, ${hint}` : ""}, ${STATUS[span.status]}${time ? `, ${time}` : ""}`;
+    return ui.frame(
       {
         key: `rec-${span.id}`,
         role: "button",
         focusable: true,
         w: "full",
-        minH: 36,
-        px: 10,
-        pt: 7,
-        pb: 7,
-        gap: 8,
-        align: "start",
-        fill: selected ? "surface-2" : undefined,
+        h: 28,
+        corners,
+        fill: isSel ? "surface-1" : undefined,
         hover: "surface-hover",
         press: "surface-press",
-        selected,
-        label: `${role} ${main}${second ? `, ${second}` : ""}, ${st.word}${dur ? `, ${dur}` : ""}`,
+        hoverTransition: 0.18,
+        selected: isSel,
+        label,
         help: isAgent
           ? open
             ? "Replier les actions du sous-agent"
             : "Déplier les actions du sous-agent"
-          : "Inspecter",
+          : `${KIND[span.kind]} · ${STATUS[span.status]} — cliquer pour inspecter`,
         onPress: () => {
           if (isAgent && child) {
             if (open) view.openAgents.delete(span.id);
             else view.openAgents.add(span.id);
           }
-          view.selected = span.id;
+          view.selected = isSel && !isAgent ? undefined : span.id;
           fire();
         },
       },
-      cells,
+      compact([
+        !first && ui.box({ pin: { left: 0, right: 0, top: 0 }, h: 0.5, fill: "border-weak" }),
+        ui.row(
+          {
+            pin: { left: 0, right: 0, top: 0, bottom: 0 },
+            pl: 12 + depth * 16,
+            pr: 12,
+            gap: 8,
+            align: "center",
+          },
+          compact([
+            isAgent
+              ? ui.icon(open ? "chevron-down" : "chevron-right", {
+                  size: 13,
+                  color: "icon-weak",
+                  opacity: alpha,
+                })
+              : null,
+            ui.icon(iconOf(span), {
+              size: 13,
+              color: error ? "status-danger" : isSel ? "text-chrome" : st.iconHex,
+              opacity: alpha,
+            }),
+            ui.text(name, {
+              ...(isSel ? LINE_MED : LINE),
+              color: "text-chrome",
+              opacity: alpha,
+              truncate: true,
+              shrink: true,
+              minW: 0,
+              grow: hint ? 0 : 1,
+            }),
+            hint
+              ? ui.text(hint, {
+                  size: 11,
+                  lineHeight: 16,
+                  tracking: -0.02,
+                  color: "text-faint",
+                  opacity: 0.72 * alpha,
+                  truncate: true,
+                  shrink: true,
+                  minW: 0,
+                  grow: 1,
+                })
+              : null,
+            rText(time, 52, {
+              ...LINE_MED,
+              tabular: true,
+              color: error ? "status-danger" : "text-chrome",
+              opacity: alpha,
+              noWrap: true,
+            }),
+            rText(error ? "erreur" : share, 36, {
+              ...MICRO,
+              tabular: true,
+              color: error ? "status-danger" : "text-faint",
+              opacity: alpha,
+              noWrap: true,
+            }),
+          ]),
+        ),
+      ]),
     );
   }
 
-  function stepSeparator(step, index, now) {
-    // Context read vs tokens generated, like a request's usage in DeepSeek's ledger.
-    const tokens = step.tokens
-      ? ` · ${count(step.tokens.input + step.tokens.cacheRead + step.tokens.cacheWrite)} lus · ${count(step.tokens.output + step.tokens.reasoning)} générés`
-      : "";
-    const ttft = step.firstToken ? ` · 1er token ${ms(step.firstToken - step.start)}` : "";
-    const time = step.status === "running" ? "en cours" : ms((step.end ?? now) - step.start);
-    return ui.row({ w: "full", h: 22, px: 10, gap: 8, align: "center", fill: "bg-base" }, [
-      ui.box({ w: ROLE, shrink: false }, [
-        ui.text(`REQUÊTE #${index}`, badge, { color: "text-faint", noWrap: true }),
-      ]),
-      ui.text(`${step.name}${tokens}${ttft}`, micro, {
-        color: "text-faint",
-        truncate: true,
-        shrink: true,
-        minW: 0,
-      }),
-      ui.spacer(),
-      ui.text(time, micro, {
-        color: step.status === "error" ? "status-danger" : "text-faint",
-        noWrap: true,
-      }),
+  function requestRow(step, index, now) {
+    const t = step.tokens;
+    const bits = compact([
+      step.name,
+      t && `${count(t.input + t.cacheRead + t.cacheWrite)} lus`,
+      t && `${count(t.output + t.reasoning)} générés`,
+      step.firstToken && `1er token ${ms(step.firstToken - step.start)}`,
     ]);
+    return ui.row(
+      {
+        w: "full",
+        h: 22,
+        pl: 12,
+        pr: 12,
+        gap: 8,
+        align: "center",
+        fill: "surface-1",
+        help: bits.join(" · "),
+      },
+      [
+        ui.text(`Requête #${index}`, { ...MICRO, color: "text-muted", noWrap: true }),
+        ui.text(bits.join(" · "), {
+          ...MICRO,
+          tabular: true,
+          color: "text-faint",
+          truncate: true,
+          shrink: true,
+          minW: 0,
+          grow: 1,
+        }),
+        rText(step.status === "running" ? "…" : ms(dur(step, now)), 52, {
+          ...MICRO,
+          tabular: true,
+          color: step.status === "error" ? "status-danger" : "text-faint",
+          noWrap: true,
+        }),
+        ui.box({ w: 36, shrink: false }),
+      ],
+    );
   }
 
   function ledger(list, trace, pal, now) {
     const out = [];
-    const steps = trace.spans.filter((s) => s.kind === "step");
+    const steps = trace.spans.filter((x) => x.kind === "step");
+    const turnFilters = ui.row({ gap: 2 }, [
+      ...FILTERS.map((f) =>
+        modeBtn(
+          `filter-${f.id}`,
+          f.label,
+          view.filter === f.id,
+          () => {
+            view.filter = f.id;
+            view.selected = undefined;
+            fire();
+          },
+          `Afficher : ${f.label}`,
+        ),
+      ),
+      modeBtn(
+        "fold-turns",
+        trace.turns.length > 0 && trace.turns.every((t) => view.folded.has(t.n))
+          ? "Déplier"
+          : "Replier",
+        false,
+        () => {
+          const all = trace.turns.every((t) => view.folded.has(t.n));
+          if (all) view.folded.clear();
+          else for (const t of trace.turns) view.folded.add(t.n);
+          fire();
+        },
+        "Replier ou déplier tous les tours",
+      ),
+    ]);
+    out.push(sectionHeader(ui.text("Chronologie", { ...SUB, color: "text-muted" }), turnFilters));
     for (const turn of trace.turns) {
       if (view.focusTurn !== undefined && turn.n !== view.focusTurn) continue;
       const rows = list.filter((r) => r.turn === turn.n);
-      const all = trace.spans.filter((s) => s.turn === turn.n && s.kind !== "step");
+      const all = trace.spans.filter((x) => x.turn === turn.n && x.kind !== "step");
       if (!rows.length && view.filter !== "all") continue;
       const folded = view.folded.has(turn.n);
-      const errors = all.filter((s) => s.status === "error").length;
+      const errors = all.filter((x) => x.status === "error").length;
       const end = turn.end ?? (trace.status === "running" ? now : (trace.end ?? now));
-      out.push(
-        ui.row(
-          {
-            key: `turn-${turn.n}`,
-            role: "button",
-            focusable: true,
-            w: "full",
-            h: 30,
-            gap: 8,
-            align: "center",
-            hover: "surface-hover",
-            press: "surface-press",
-            radius: 6,
-            label: `Tour ${turn.n}, ${plural(all.length, "action")}${errors ? `, ${plural(errors, "erreur")}` : ""}, ${folded ? "replié" : "déplié"}`,
-            help: folded ? "Déplier le tour" : "Replier le tour",
-            onPress: () => {
-              if (folded) view.folded.delete(turn.n);
-              else view.folded.add(turn.n);
-              fire();
-            },
+      const turnDur = end - turn.start;
+      const hdr = ui.row(
+        {
+          key: `turn-${turn.n}`,
+          role: "button",
+          focusable: true,
+          w: "full",
+          h: 20,
+          gap: 6,
+          align: "center",
+          radius: 3,
+          hover: "surface-hover",
+          hoverTransition: 0.18,
+          label: `Tour ${turn.n}, ${plural(all.length, "action")}${errors ? `, ${plural(errors, "erreur")}` : ""}, ${folded ? "replié" : "déplié"}`,
+          help: turn.prompt || (folded ? "Déplier le tour" : "Replier le tour"),
+          onPress: () => {
+            if (folded) view.folded.delete(turn.n);
+            else view.folded.add(turn.n);
+            fire();
           },
-          [
-            ui.text(folded ? "▸" : "▾", sub, { color: "text-muted" }),
-            ui.text(`Tour ${turn.n}`, strong, { color: "text-chrome", noWrap: true }),
-            ui.text(turn.prompt || "", sub, {
-              color: "text-muted",
+        },
+        compact([
+          ui.icon(folded ? "chevron-right" : "chevron-down", { size: 12, color: "icon-weak" }),
+          ui.text(`Tour ${turn.n}`, { ...SUB, color: "text-muted", noWrap: true }),
+          turn.prompt &&
+            ui.text(turn.prompt, {
+              ...SUB,
+              color: "text-faint",
               truncate: true,
               shrink: true,
               minW: 0,
+              grow: 1,
             }),
-            ui.spacer(),
-            errors
-              ? ui.text(`✕ ${errors}`, micro, { color: "status-danger", noWrap: true })
-              : undefined,
-            ui.text(`${plural(all.length, "action")} · ${ms(end - turn.start)}`, micro, {
-              color: "text-faint",
-              noWrap: true,
-            }),
-          ].filter(Boolean),
-        ),
+          !turn.prompt && ui.spacer(),
+          errors > 0 &&
+            ui.text(plural(errors, "erreur"), { ...MICRO, color: "status-danger", noWrap: true }),
+          ui.text(`${plural(all.length, "action")} · ${ms(turnDur)}`, {
+            ...MICRO,
+            tabular: true,
+            color: "text-faint",
+            noWrap: true,
+          }),
+        ]),
       );
-      if (folded) continue;
+      if (folded) {
+        out.push(ui.col({ key: `sec-turn-${turn.n}`, w: "full", gap: 4 }, [hdr]));
+        continue;
+      }
       const items = [];
       let lastStep;
-      for (const r of rows) {
-        const step = r.depth === 0 && r.span.stepId && steps.find((s) => s.id === r.span.stepId);
+      rows.forEach((r, i) => {
+        const step = r.depth === 0 && r.span.stepId && steps.find((x) => x.id === r.span.stepId);
         if (step && step !== lastStep) {
           lastStep = step;
-          if (items.length) items.push(ui.box({ w: "full", h: 0.5, fill: "border-weak" }));
-          items.push(stepSeparator(step, steps.indexOf(step) + 1, now));
+          if (items.length) items.push(ui.box(DIVIDER_STRONG));
+          items.push(requestRow(step, steps.indexOf(step) + 1, now));
         }
-        if (items.length) items.push(ui.box({ w: "full", h: 0.5, fill: "border-weak" }));
-        items.push(recordRow(r, trace, pal, now));
-        if (view.selected === r.span.id)
-          items.push(ui.col({ w: "full", px: 6, pb: 6 }, inspector(list, trace, pal, now)));
-      }
+        const firstRow = items.length === 0;
+        const lastRow = i === rows.length - 1;
+        items.push(ledgerRow(r, trace, pal, now, firstRow, lastRow, turnDur));
+        if (view.selected === r.span.id) {
+          const insp = inspector(list, trace, now);
+          if (insp) items.push(insp);
+        }
+      });
       if (!items.length)
         items.push(
-          ui.row({ w: "full", h: 32, px: 10, align: "center" }, [
-            ui.text("Aucune action pour ce filtre", sub, { color: "text-faint" }),
+          ui.row({ w: "full", h: 28, px: 12, align: "center" }, [
+            ui.text("Aucune action pour ce filtre", { ...SUB, color: "text-faint" }),
           ]),
         );
       out.push(
-        ui.col(
-          { w: "full", radius: 6, border: "border-base", borderWidth: 0.5, pad: 0.5, gap: 0 },
-          items,
-        ),
+        ui.col({ key: `sec-turn-${turn.n}`, w: "full", gap: 4 }, [hdr, ui.col(CARD, items)]),
       );
     }
+    if (trace.dropped)
+      out.push(
+        ui.text(`${plural(trace.dropped, "action ancienne")} non conservée(s)`, {
+          ...MICRO,
+          color: "text-faint",
+        }),
+      );
     return out;
+  }
+
+  // Context's statusCard, for loading, empty and error states.
+  function statusCard(key, children) {
+    return ui.col(
+      {
+        key,
+        w: "full",
+        py: 32,
+        px: 16,
+        center: true,
+        gap: 4,
+        radius: 6,
+        fill: "bg-base",
+        border: "border-base",
+        borderWidth: 0.5,
+      },
+      children,
+    );
   }
 
   ctx.AddPanel({
@@ -925,107 +1202,112 @@ module.exports = plugin.defineWindow((ctx) => {
     description: "Chronologie navigable des actions de l’IA",
     mobile: { title: "Trajectoire", order: 42, kind: "menu", icon: "status" },
     label: () =>
-      ui.text("Trajectoire", body, { color: "text-muted", truncate: true, shrink: true, minW: 0 }),
+      ui.text("Trajectoire", {
+        ...LINE,
+        color: "text-muted",
+        truncate: true,
+        shrink: true,
+        minW: 0,
+      }),
     render: (_v, props) => {
       const s = sessions.Get(props.sessionId);
       if (!s || s.id !== sessions.Routed()?.id) return;
       const { entry, trace, now, duration } = state(s);
       const pal = palette.resolve(ctx.GetService("Theme"));
-      const pad = props.width < 380 ? 12 : 16;
-      const width = Math.max(1, (props.width || 440) - 2 * pad);
-      const status = !trace
-        ? undefined
-        : trace.status === "running"
-          ? "running"
-          : trace.totals.errors || trace.status === "error"
-            ? "error"
-            : "ok";
-      const top = [
-        ui.row({ w: "full", align: "center", gap: 8 }, [
-          ui.text(status ? STATUS[status].glyph : "◌", strong, {
-            color: status ? STATUS[status].color : "text-faint",
-          }),
-          ui.text(trace ? ms(duration) : "—", {
-            size: 16,
-            weight: "medium",
-            lineHeight: 20,
-            tracking: -0.04,
-            tabular: true,
-            color: "text-chrome",
-          }),
-          ui.text(
-            trace
-              ? trace.status === "running"
-                ? "En cours"
-                : status === "error"
-                  ? "Terminé avec erreurs"
-                  : "Terminé"
-              : "Aucune action enregistrée",
-            body,
-            { color: "text-muted", truncate: true, shrink: true, minW: 0 },
-          ),
-          ui.spacer(),
-          ui.button({
-            key: "trajectoire-read",
-            text: entry.busy ? "Lecture…" : "Actualiser",
-            variant: "ghost-muted",
-            size: "small",
-            onPress: () => {
-              read(s, true);
-              fire();
-            },
-          }),
-        ]),
-      ];
+      const width = props.width || 440;
+      const padX = width < 380 ? 14 : 20;
+      const innerW = Math.max(210, Math.floor(width - padX * 2));
+      const body = [];
       if (!trace) {
-        top.push(
-          ui.text(
-            entry.failed
-              ? "Le plugin serveur ne répond pas. Vérifiez qu’il figure dans « plugins » de la config OpenCode, puis redémarrez OpenCode."
-              : "La trajectoire apparaît dès la prochaine action de l’IA dans cette session.",
-            sub,
-            { color: entry.failed ? "status-warning" : "text-muted" },
-          ),
-        );
-        return ui.col({ w: "full", h: "full", px: pad, pt: 12, gap: 10 }, top);
+        if (entry.failed)
+          body.push(
+            statusCard("u-error", [
+              ui.text("Trajectoire indisponible", { ...LINE_MED, color: "text-chrome" }),
+              ui.text(
+                "Le plugin serveur ne répond pas. Vérifiez qu’il figure dans « plugins » de la config OpenCode, puis rechargez le service OpenCode.",
+                { ...MICRO, color: "text-faint", wrap: true, textAlign: "center" },
+              ),
+              ui.row(
+                {
+                  key: "trajectoire-read",
+                  role: "button",
+                  focusable: true,
+                  h: 24,
+                  px: 10,
+                  center: true,
+                  radius: 4,
+                  fill: "surface-2",
+                  hover: "surface-hover",
+                  label: "Réessayer",
+                  onPress: () => {
+                    read(s, true);
+                    fire();
+                  },
+                },
+                [ui.text("Réessayer", { ...MICRO, color: "text-chrome" })],
+              ),
+            ]),
+          );
+        else if (entry.busy || (entry.version === undefined && !entry.loaded))
+          body.push(
+            statusCard("u-loading", [
+              ui.text("Lecture de la trajectoire…", { ...SUB, color: "text-muted" }),
+            ]),
+          );
+        else
+          body.push(
+            statusCard("u-empty", [
+              ui.text("Aucune action pour l’instant", { ...LINE_MED, color: "text-chrome" }),
+              ui.text(
+                "La trajectoire apparaît dès la prochaine action de l’IA dans cette session.",
+                { ...SUB, color: "text-muted", wrap: true, textAlign: "center" },
+              ),
+            ]),
+          );
+      } else {
+        const list = records(trace);
+        body.push(header(trace, entry, pal, duration, s));
+        if (entry.failed)
+          body.push(
+            ui.row(
+              {
+                w: "full",
+                minW: 0,
+                px: 10,
+                py: 6,
+                gap: 8,
+                align: "center",
+                radius: 6,
+                fill: "surface-1",
+                border: "border-base",
+                borderWidth: 0.5,
+              },
+              [
+                ui.text("Actualisation impossible : affichage de la dernière trajectoire reçue.", {
+                  ...MICRO,
+                  color: "status-warning",
+                  wrap: true,
+                  grow: 1,
+                  shrink: true,
+                  minW: 0,
+                }),
+              ],
+            ),
+          );
+        body.push(...frise(trace, pal, innerW, now));
+        body.push(...ledger(list, trace, pal, now));
       }
-      const tk = trace.totals.tokens;
-      top.push(
-        ui.text(
-          [
-            trace.agent,
-            trace.model,
-            plural(trace.turns.length, "tour"),
-            plural(trace.totals.tools, "outil"),
-            trace.totals.errors ? plural(trace.totals.errors, "erreur") : undefined,
-            `${count(tk.input + tk.output + tk.reasoning)} tokens`,
-            trace.totals.cost > 0
-              ? ctx.GetService("I18n").Number(trace.totals.cost, { style: "currency" })
-              : undefined,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-          sub,
-          { color: "text-muted" },
-        ),
+      return ui.col(
+        { key: "trajectoire-tab", w: "full", h: "full", pt: props.placement === "mobile" ? 0 : 6 },
+        [
+          ui.col({ key: "trajectoire-scroll", w: "full", grow: 1, minH: 0, scrollY: true }, [
+            ui.col(
+              { key: "trajectoire-content", w: "full", px: padX, pt: 10, pb: 18, gap: 9 },
+              body,
+            ),
+          ]),
+        ],
       );
-      top.push(toolbar(trace));
-      const list = records(trace);
-      top.push(...frise(trace, pal, width, now));
-      const rows = ledger(list, trace, pal, now);
-      if (trace.dropped)
-        rows.unshift(
-          ui.text(`${plural(trace.dropped, "action ancienne")} non conservée(s)`, micro, {
-            color: "text-faint",
-          }),
-        );
-      return ui.col({ w: "full", h: "full", pt: props.placement === "mobile" ? 0 : 6 }, [
-        ui.col({ w: "full", px: pad, pt: 10, pb: 10, gap: 10, shrink: false }, top),
-        ui.box({ w: "full", h: 0.5, fill: "border-weak" }),
-        ui.col({ w: "full", grow: 1, minH: 0, scrollY: true }, [
-          ui.col({ w: "full", px: pad, pt: 10, pb: 18, gap: 8 }, rows),
-        ]),
-      ]);
     },
   });
 });
