@@ -972,8 +972,8 @@ module.exports = plugin.defineWindow((ctx) => {
               color: "text-chrome",
               opacity: alpha,
               truncate: true,
-              shrink: true,
-              minW: 0,
+              shrink: !hint,
+              minW: hint ? undefined : 0,
               grow: hint ? 0 : 1,
             }),
             hint

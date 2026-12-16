@@ -146,7 +146,7 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
             box {h=0.5 fill="border-weak"}
             row {pl=12 pr=12 gap=8 align="center"}
               icon "file-document" {size=13 color="#225a66ff" opacity=0.54}
-              text "read" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" opacity=0.54 truncate=true shrink=true minW=0 grow=0}
+              text "read" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" opacity=0.54 truncate=true shrink=false grow=0}
               text "/repo/tsconfig.json" {size=11 lineHeight=16 tracking=-0.02 color="text-faint" opacity=0.38880000000000003 truncate=true shrink=true minW=0 grow=1}
               row {w=52 justify="end" align="center" shrink=false}
                 text "200 ms" {size=13 weight="medium" lineHeight=16 tracking=-0.04 tabular=true color="text-chrome" opacity=0.54 noWrap=true}
@@ -165,7 +165,7 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
             box {h=0.5 fill="border-weak"}
             row {pl=12 pr=12 gap=8 align="center"}
               icon "console" {size=13 color="status-danger" opacity=1}
-              text "bash" {size=13 weight="medium" lineHeight=16 tracking=-0.04 color="text-chrome" opacity=1 truncate=true shrink=true minW=0 grow=0}
+              text "bash" {size=13 weight="medium" lineHeight=16 tracking=-0.04 color="text-chrome" opacity=1 truncate=true shrink=false grow=0}
               text "pnpm build" {size=11 lineHeight=16 tracking=-0.02 color="text-faint" opacity=0.72 truncate=true shrink=true minW=0 grow=1}
               row {w=52 justify="end" align="center" shrink=false}
                 text "4.0 s" {size=13 weight="medium" lineHeight=16 tracking=-0.04 tabular=true color="status-danger" opacity=1 noWrap=true}
@@ -218,7 +218,7 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
             box {h=0.5 fill="border-weak"}
             row {pl=12 pr=12 gap=8 align="center"}
               icon "branch-out" {size=13 color="#5d4190ff" opacity=0.54}
-              text "task" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" opacity=0.54 truncate=true shrink=true minW=0 grow=0}
+              text "task" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" opacity=0.54 truncate=true shrink=false grow=0}
               text "Explorer les erreurs" {size=11 lineHeight=16 tracking=-0.02 color="text-faint" opacity=0.38880000000000003 truncate=true shrink=true minW=0 grow=1}
               row {w=52 justify="end" align="center" shrink=false}
                 text "1.7 s" {size=13 weight="medium" lineHeight=16 tracking=-0.04 tabular=true color="text-chrome" opacity=0.54 noWrap=true}
@@ -229,7 +229,7 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
             row {pl=28 pr=12 gap=8 align="center"}
               icon "chevron-right" {size=13 color="icon-weak" opacity=0.54}
               icon "branch-out" {size=13 color="#5d4190ff" opacity=0.54}
-              text "explore" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" opacity=0.54 truncate=true shrink=true minW=0 grow=0}
+              text "explore" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" opacity=0.54 truncate=true shrink=false grow=0}
               text "Explorer les erreurs" {size=11 lineHeight=16 tracking=-0.02 color="text-faint" opacity=0.38880000000000003 truncate=true shrink=true minW=0 grow=1}
               row {w=52 justify="end" align="center" shrink=false}
                 text "1.5 s" {size=13 weight="medium" lineHeight=16 tracking=-0.04 tabular=true color="text-chrome" opacity=0.54 noWrap=true}
@@ -239,7 +239,7 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
             box {h=0.5 fill="border-weak"}
             row {pl=12 pr=12 gap=8 align="center"}
               icon "mcp" {size=13 color="#225965ff" opacity=0.54}
-              text "github_get_issue" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" opacity=0.54 truncate=true shrink=true minW=0 grow=0}
+              text "github_get_issue" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" opacity=0.54 truncate=true shrink=false grow=0}
               text "build" {size=11 lineHeight=16 tracking=-0.02 color="text-faint" opacity=0.38880000000000003 truncate=true shrink=true minW=0 grow=1}
               row {w=52 justify="end" align="center" shrink=false}
                 text "600 ms" {size=13 weight="medium" lineHeight=16 tracking=-0.04 tabular=true color="text-chrome" opacity=0.54 noWrap=true}
@@ -280,7 +280,7 @@ col {key="trajectoire-tab" w="full" h="full" pt=6}
             box {h=0.5 fill="border-weak"}
             row {pl=12 pr=12 gap=8 align="center"}
               icon "file-document" {size=13 color="#225a66ff" opacity=0.54}
-              text "edit" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" opacity=0.54 truncate=true shrink=true minW=0 grow=0}
+              text "edit" {size=13 weight="regular" lineHeight=16 tracking=-0.04 color="text-chrome" opacity=0.54 truncate=true shrink=false grow=0}
               text "/repo/src/a.ts" {size=11 lineHeight=16 tracking=-0.02 color="text-faint" opacity=0.38880000000000003 truncate=true shrink=true minW=0 grow=1}
               row {w=52 justify="end" align="center" shrink=false}
                 text "300 ms" {size=13 weight="medium" lineHeight=16 tracking=-0.04 tabular=true color="text-chrome" opacity=0.54 noWrap=true}
