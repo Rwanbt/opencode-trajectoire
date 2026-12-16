@@ -157,7 +157,7 @@ export function scenario(options: { finished?: boolean } = {}): BusEvent[] {
         ...s,
         assistantMessageID: "m2",
         id: "c4",
-        content: [{ type: "text", text: "#12 Build cassé\nOuvert par erwan" }],
+        content: [{ type: "text", text: "#12 Build cassé\nOuvert par alice" }],
       }),
       e("session.text.ended", 10_500, {
         ...s,
