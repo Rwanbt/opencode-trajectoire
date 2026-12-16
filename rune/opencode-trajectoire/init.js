@@ -176,7 +176,13 @@ function modeBtn(key, label, active, onPress, help, disabled = false) {
   );
 }
 
-function sectionHeader(left, right, props) {
+function sectionHeader(left, right, props, stacked = false) {
+  // Narrow panels put the controls on their own line instead of letting them overflow.
+  if (stacked && right)
+    return ui.col({ w: "full", gap: 2, ...props }, [
+      ui.row({ w: "full", h: 20, align: "center" }, [left]),
+      ui.row({ w: "full", justify: "end", minW: 0 }, [right]),
+    ]);
   return ui.row(
     { w: "full", h: 20, align: "center", justify: "between", gap: 8, ...props },
     right ? [left, right] : [left],
@@ -206,6 +212,19 @@ module.exports = plugin.defineWindow((ctx) => {
   // Full inputs and outputs fetched on demand, by "session\nspan".
   const details = new Map();
   const dialog = ctx.GetService("Dialog");
+  // A transparent pixel: the frieze's pointer layer is a surface, the only node that hears
+  // the wheel, trackpad pinches and raw pointer moves.
+  let blankImage;
+  const blank = () => {
+    if (blankImage === undefined) {
+      try {
+        blankImage = ctx.GetService("Images")?.FromRgba(new Uint8Array(4), 1, 1) ?? null;
+      } catch {
+        blankImage = null;
+      }
+    }
+    return blankImage;
+  };
   let disposed = false;
   let cache;
   ctx.Disposing.Connect(() => {
@@ -394,7 +413,7 @@ module.exports = plugin.defineWindow((ctx) => {
   });
 
   // ---------------------------------------------------------------- 1. header + rail
-  function header(trace, entry, pal, duration, s) {
+  function header(trace, entry, pal, duration, s, width = 400) {
     const st = statusOf(trace);
     const lead =
       st === "running"
@@ -411,7 +430,7 @@ module.exports = plugin.defineWindow((ctx) => {
           gap: 0,
           shrink: true,
           minW: 0,
-          label: `${STATUS[st]}, ${ms(duration)}`,
+          label: `${STATUS[st]}, ${ms(duration)}, ${plural(actions, "action")}`,
           help: STATUS[st],
         },
         compact([
@@ -432,17 +451,22 @@ module.exports = plugin.defineWindow((ctx) => {
           ui.text(DONE[st], {
             ...LINE_MED,
             color: st === "error" ? "status-danger" : "text-chrome",
-            noWrap: true,
+            truncate: true,
+            shrink: true,
+            minW: 0,
           }),
-          hGap(7),
-          inlineDot(),
-          hGap(7),
-          ui.text(plural(actions, "action"), {
-            ...LINE,
-            tabular: true,
-            color: "text-muted",
-            noWrap: true,
-          }),
+          width >= 320 && hGap(7),
+          width >= 320 && inlineDot(),
+          width >= 320 && hGap(7),
+          width >= 320 &&
+            ui.text(plural(actions, "action"), {
+              ...LINE,
+              tabular: true,
+              color: "text-muted",
+              truncate: true,
+              shrink: true,
+              minW: 0,
+            }),
         ]),
       ),
       ui.row(
@@ -594,7 +618,7 @@ module.exports = plugin.defineWindow((ctx) => {
     for (const it of items) {
       let row = rows.find((r) => r.cursor <= it.x + 3);
       if (!row) {
-        row = { cursor: 0, cells: [] };
+        row = { cursor: 0, cells: [], hits: [] };
         rows.push(row);
       }
       const x = Math.max(it.x, row.cursor);
@@ -602,9 +626,10 @@ module.exports = plugin.defineWindow((ctx) => {
       if (x > row.cursor) row.cells.push(ui.box({ w: x - row.cursor, h: HIT_H }));
       const w = Math.max(1, Math.min(it.w - (x - it.x), width - x));
       row.cells.push(it.node(w));
+      row.hits.push({ x, w, span: it.span });
       row.cursor = x + w;
     }
-    return rows.length ? rows : [{ cells: [] }];
+    return rows.length ? rows : [{ cells: [], hits: [] }];
   }
 
   const clampPan = (pan, zoom) => Math.min(Math.max(0, 1 - 1 / zoom), Math.max(0, pan));
@@ -656,7 +681,8 @@ module.exports = plugin.defineWindow((ctx) => {
   function frise(trace, pal, width, now, list) {
     const spans = friseRecords(trace);
     if (!spans.length) return [];
-    const plotW = Math.max(40, width - 20 - LABEL_W - 6);
+    // The tray's padding and hairline border, then the lane labels.
+    const plotW = Math.max(40, Math.floor(width - 22 - LABEL_W - 6));
     const fullW = plotW * view.zoom;
     const proj = projection(spans, now, fullW);
     view.pan = clampPan(view.pan, view.zoom);
@@ -731,14 +757,21 @@ module.exports = plugin.defineWindow((ctx) => {
         [visual],
       );
     };
+    // Where each bar sits in the plot, for the pointer layer's hit tests.
+    const hits = [];
+    let laneTop = 0;
     const lanes = LANES.map((lane) => {
       const items = spans
         .filter((x) => lane.kinds.includes(x.kind) && inWindow(x))
         .map((x) => {
           const x0 = proj.x(x) - off;
-          return { x: Math.max(0, x0), w: proj.w(x) + Math.min(0, x0), node: bar(x) };
+          return { x: Math.max(0, x0), w: proj.w(x) + Math.min(0, x0), node: bar(x), span: x };
         });
       const rows = laneRows(items, plotW);
+      rows.forEach((r, i) => {
+        for (const h of r.hits) hits.push({ ...h, y: laneTop + 2 + i * HIT_H });
+      });
+      laneTop += Math.max(HIT_H + 4, rows.length * HIT_H + 4);
       return ui.row({ w: "full", gap: 6, align: "start" }, [
         ui.row({ w: LABEL_W, h: HIT_H + 4, align: "center", justify: "end", shrink: false }, [
           ui.text(lane.label, { ...AXIS, color: "text-faint", noWrap: true }),
@@ -819,7 +852,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const zoomed = view.zoom > 1;
     const hdr = sectionHeader(
       ui.text("Frise", { ...SUB, color: "text-muted" }),
-      ui.row({ gap: 2, align: "center" }, [
+      ui.row({ gap: 2, align: "center", wrap: true, justify: "end", shrink: true, minW: 0 }, [
         modeBtn(
           "zoom-out",
           "−",
@@ -876,6 +909,8 @@ module.exports = plugin.defineWindow((ctx) => {
           "Frise en séquence, une colonne par action",
         ),
       ]),
+      undefined,
+      width < 340,
     );
     // Overview of the whole session with the visible window, draggable when zoomed.
     const overview = zoomed
@@ -913,10 +948,111 @@ module.exports = plugin.defineWindow((ctx) => {
           ),
         ])
       : null;
+    const PLOT_X = LABEL_W + 6;
+    const hovered = view.hover && trace.spans.find((x) => x.id === view.hover);
+    const anchorAt = (x) => Math.min(1, Math.max(0, (x - PLOT_X) / plotW));
+    // The bar under a point, with a little slack around thin ones.
+    const hitAt = (x, y) => {
+      const px = x - PLOT_X;
+      let best;
+      let bestD = 5;
+      for (const h of hits) {
+        if (y < h.y - 1 || y > h.y + HIT_H + 1) continue;
+        const d = px < h.x ? h.x - px : px > h.x + h.w ? px - h.x - h.w : 0;
+        if (d < bestD) {
+          best = h.span;
+          bestD = d;
+        }
+      }
+      return best;
+    };
+    const panPx = (px) => {
+      view.pan = clampPan(view.pan + px / fullW, view.zoom);
+      fire();
+    };
+    // Wheel, trackpad and pinch: Ctrl or Cmd (a trackpad pinch arrives that way) zooms at the
+    // pointer, a horizontal swipe or Shift + wheel pans, a plain wheel pans once zoomed in.
+    const onWheel = (ev) => {
+      if (!ev) return;
+      const dx = Number(ev.dx) || 0;
+      const dy = Number(ev.dy) || 0;
+      if (ev.ctrl || ev.mod || ev.meta) {
+        if (!dy) return;
+        const k = ev.precise ? 0.01 : 0.004;
+        zoomTo(view.zoom * Math.exp(-dy * k), anchorAt(ev.x ?? PLOT_X + plotW / 2));
+      } else if (ev.shift) panPx(dx || dy);
+      else if (Math.abs(dx) > Math.abs(dy)) panPx(dx);
+      else if (view.zoom > 1 && dy) panPx(dy);
+    };
+    // Mouse, pen and touch: drag pans, a tap selects, a double tap opens the detail of a bar
+    // or zooms in on empty space (Shift: zooms out).
+    const onDown = (ev) => {
+      view.press = { x: ev?.x ?? 0, pan: view.pan, moved: false };
+    };
+    const onMove = (ev) => {
+      if (!ev) return;
+      const p = view.press;
+      if (p && ev.buttons === 0) view.press = undefined;
+      else if (p) {
+        const dx = ev.x - p.x;
+        if (!p.moved && Math.abs(dx) < 4) return;
+        p.moved = true;
+        if (view.zoom <= 1) return;
+        view.drag = true;
+        view.pan = clampPan(p.pan - dx / fullW, view.zoom);
+        fire();
+        return;
+      }
+      const id = hitAt(ev.x, ev.y)?.id;
+      if (id !== view.hover) {
+        view.hover = id;
+        fire();
+      }
+    };
+    const onUp = (ev) => {
+      const p = view.press;
+      view.press = undefined;
+      view.drag = undefined;
+      if (!p || p.moved || !ev) {
+        fire();
+        return;
+      }
+      const hit = hitAt(ev.x, ev.y);
+      const at = system.Now();
+      const last = view.tap;
+      const double = last && at - last.at < 400 && Math.abs(last.x - ev.x) < 8;
+      view.tap = double ? undefined : { at, x: ev.x };
+      if (double && hit) openDetail(hit.id);
+      else if (double) zoomTo(ev.shift ? view.zoom / 2 : view.zoom * 2, anchorAt(ev.x));
+      else if (hit) select(trace, hit);
+      else fire();
+    };
+    function pointerLayer() {
+      const image = blank();
+      if (!image) return null;
+      return ui.surface({
+        key: "frise-pointer",
+        image,
+        fit: "fill",
+        pin: { left: 0, right: 0, top: 0, bottom: 0 },
+        cursor: view.drag ? "grabbing" : view.hover ? "pointer" : zoomed ? "grab" : "default",
+        label: "Zone de la frise",
+        help: "Ctrl + molette ou pincer : zoomer · Maj + molette, balayer ou glisser : défiler · double-clic : zoomer ici",
+        onScroll: onWheel,
+        onPointerDown: onDown,
+        onPointerMove: onMove,
+        onPointerUp: onUp,
+      });
+    }
     const keys = (ev) => {
       const name = ev?.keyName;
       const i = list.findIndex((r) => r.span.id === view.selected);
-      if (name === "ArrowUp") zoomTo(view.zoom * 2, anchorOf(spans, proj, off, plotW));
+      if (name === "+" || name === "=") zoomTo(view.zoom * 2, anchorOf(spans, proj, off, plotW));
+      else if (name === "-") zoomTo(view.zoom / 2, anchorOf(spans, proj, off, plotW));
+      else if (name === "0") {
+        view.focusTurn = undefined;
+        fitAll();
+      } else if (name === "ArrowUp") zoomTo(view.zoom * 2, anchorOf(spans, proj, off, plotW));
       else if (name === "ArrowDown") zoomTo(view.zoom / 2, anchorOf(spans, proj, off, plotW));
       else if (name === "shift+ArrowLeft") panBy(-0.25);
       else if (name === "shift+ArrowRight") panBy(0.25);
@@ -949,6 +1085,10 @@ module.exports = plugin.defineWindow((ctx) => {
           "ArrowDown",
           "shift+ArrowLeft",
           "shift+ArrowRight",
+          "+",
+          "=",
+          "-",
+          "0",
           "Home",
           "End",
           "Enter",
@@ -967,41 +1107,52 @@ module.exports = plugin.defineWindow((ctx) => {
           {
             key: "frise-plot",
             w: "full",
-            cursor: zoomed ? (view.drag ? "grabbing" : "grab") : undefined,
-            dragAxis: "x",
-            onDrag: zoomed
-              ? (ev) => {
-                  if (typeof ev?.fx !== "number") return;
-                  if (ev.phase === "down" || !view.drag) view.drag = { fx: ev.fx, pan: view.pan };
-                  // fx spans the whole row, labels included; the plot is plotW of it.
-                  const scale = (width - 20) / plotW;
-                  view.pan = clampPan(
-                    view.drag.pan - ((ev.fx - view.drag.fx) * scale) / view.zoom,
-                    view.zoom,
-                  );
-                  if (ev.phase === "up" || ev.cancelled) view.drag = undefined;
-                  fire();
-                }
-              : undefined,
+            onHover: (ev) => {
+              if (ev?.entered === false && (view.hover || view.press)) {
+                view.hover = undefined;
+                view.press = undefined;
+                view.drag = undefined;
+                fire();
+              }
+            },
           },
-          [ui.col({ w: "full", gap: 0 }, lanes)],
+          compact([ui.col({ w: "full", gap: 0 }, lanes), pointerLayer()]),
         ),
         overview,
         ui.row({ w: "full", gap: 6, align: "center" }, [
           ui.box({ w: LABEL_W, shrink: false }),
-          ui.row({ w: plotW, justify: "between", align: "center", shrink: false }, [
-            ui.text(axisAt(off), { ...AXIS, tabular: true, color: "text-faint" }),
+          ui.row({ w: plotW, gap: 6, align: "center", shrink: false }, [
+            ui.text(axisAt(off), { ...AXIS, tabular: true, color: "text-faint", noWrap: true }),
             ui.text(
-              view.equal
-                ? "ordre des actions"
-                : zoomed
-                  ? "glisser pour défiler"
-                  : proj.busy.length > 1
-                    ? "pauses compressées"
-                    : "",
-              { ...AXIS, color: "text-faint" },
+              hovered
+                ? `${title(hovered)} · ${isInstant(hovered) ? "instantané" : ms(dur(hovered, now))} · +${ms(hovered.start - trace.start)}`
+                : view.equal
+                  ? "ordre des actions"
+                  : zoomed
+                    ? "glisser ou Maj + molette pour défiler"
+                    : proj.busy.length > 1
+                      ? "pauses compressées"
+                      : "",
+              {
+                ...AXIS,
+                color: hovered
+                  ? hovered.status === "error"
+                    ? "status-danger"
+                    : "text-chrome"
+                  : "text-faint",
+                textAlign: "center",
+                truncate: true,
+                shrink: true,
+                minW: 0,
+                grow: 1,
+              },
             ),
-            ui.text(axisAt(off + plotW), { ...AXIS, tabular: true, color: "text-muted" }),
+            ui.text(axisAt(off + plotW), {
+              ...AXIS,
+              tabular: true,
+              color: "text-muted",
+              noWrap: true,
+            }),
           ]),
         ]),
       ]),
@@ -1080,7 +1231,7 @@ module.exports = plugin.defineWindow((ctx) => {
   }
 
   // Context's drilldown: the selected row opens a surface-1 panel right under it.
-  function inspector(list, trace, now) {
+  function inspector(list, trace, now, width = 400) {
     const index = list.findIndex((r) => r.span.id === view.selected);
     if (index < 0) return null;
     const { span, child } = list[index];
@@ -1152,7 +1303,7 @@ module.exports = plugin.defineWindow((ctx) => {
       {
         key: "inspector",
         w: "full",
-        pl: 33,
+        pl: width < 300 ? 14 : 33,
         pr: 12,
         pt: 6,
         pb: 10,
@@ -1166,23 +1317,11 @@ module.exports = plugin.defineWindow((ctx) => {
             ...MICRO,
             tabular: true,
             color: "text-faint",
+            truncate: true,
+            shrink: true,
+            minW: 0,
             grow: 1,
           }),
-          nav("insp-prev", "Précédent", index > 0, go(index - 1), "Enregistrement précédent"),
-          nav(
-            "insp-next",
-            "Suivant",
-            index < list.length - 1,
-            go(index + 1),
-            "Enregistrement suivant",
-          ),
-          nav(
-            "insp-open",
-            "Détail complet",
-            true,
-            () => openDetail(span.id),
-            "Ouvrir le détail complet (Entrée)",
-          ),
           nav(
             "insp-close",
             "Fermer",
@@ -1191,7 +1330,25 @@ module.exports = plugin.defineWindow((ctx) => {
               view.selected = undefined;
               fire();
             },
-            "Fermer l’inspecteur",
+            "Fermer l’inspecteur (Échap)",
+          ),
+        ]),
+        ui.row({ w: "full", align: "center", gap: 2, wrap: true }, [
+          nav("insp-prev", "Précédent", index > 0, go(index - 1), "Enregistrement précédent (←)"),
+          nav(
+            "insp-next",
+            "Suivant",
+            index < list.length - 1,
+            go(index + 1),
+            "Enregistrement suivant (→)",
+          ),
+          ui.spacer(),
+          nav(
+            "insp-open",
+            "Détail complet",
+            true,
+            () => openDetail(span.id),
+            "Ouvrir le détail complet (Entrée)",
           ),
         ]),
         ui.col({ w: "full", gap: 3 }, meta),
@@ -1200,7 +1357,7 @@ module.exports = plugin.defineWindow((ctx) => {
     );
   }
 
-  function ledgerRow(r, trace, pal, now, first, last, turnDur) {
+  function ledgerRow(r, trace, pal, now, first, last, turnDur, width = 400) {
     const { span, depth } = r;
     const sel = view.selected;
     const isSel = sel === span.id;
@@ -1292,8 +1449,8 @@ module.exports = plugin.defineWindow((ctx) => {
               color: "text-chrome",
               opacity: alpha,
               truncate: true,
-              shrink: !hint,
-              minW: hint ? undefined : 0,
+              shrink: true,
+              minW: hint ? Math.min(64, name.length * 7) : 0,
               grow: hint ? 0 : 1,
             }),
             hint
@@ -1316,13 +1473,14 @@ module.exports = plugin.defineWindow((ctx) => {
               opacity: alpha,
               noWrap: true,
             }),
-            rText(error ? "erreur" : share, 36, {
-              ...MICRO,
-              tabular: true,
-              color: error ? "status-danger" : "text-faint",
-              opacity: alpha,
-              noWrap: true,
-            }),
+            width >= 300 &&
+              rText(error ? "erreur" : share, 36, {
+                ...MICRO,
+                tabular: true,
+                color: error ? "status-danger" : "text-faint",
+                opacity: alpha,
+                noWrap: true,
+              }),
           ]),
         ),
       ]),
@@ -1370,10 +1528,10 @@ module.exports = plugin.defineWindow((ctx) => {
     );
   }
 
-  function ledger(list, trace, pal, now) {
+  function ledger(list, trace, pal, now, width) {
     const out = [];
     const steps = trace.spans.filter((x) => x.kind === "step");
-    const turnFilters = ui.row({ gap: 2 }, [
+    const turnFilters = ui.row({ gap: 2, wrap: true, justify: "end", shrink: true, minW: 0 }, [
       ...FILTERS.map((f) =>
         modeBtn(
           `filter-${f.id}`,
@@ -1402,7 +1560,14 @@ module.exports = plugin.defineWindow((ctx) => {
         "Replier ou déplier tous les tours",
       ),
     ]);
-    out.push(sectionHeader(ui.text("Chronologie", { ...SUB, color: "text-muted" }), turnFilters));
+    out.push(
+      sectionHeader(
+        ui.text("Chronologie", { ...SUB, color: "text-muted" }),
+        turnFilters,
+        undefined,
+        width < 380,
+      ),
+    );
     for (const turn of trace.turns) {
       if (view.focusTurn !== undefined && turn.n !== view.focusTurn) continue;
       const rows = list.filter((r) => r.turn === turn.n);
@@ -1471,9 +1636,9 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         const firstRow = items.length === 0;
         const lastRow = i === rows.length - 1;
-        items.push(ledgerRow(r, trace, pal, now, firstRow, lastRow, turnDur));
+        items.push(ledgerRow(r, trace, pal, now, firstRow, lastRow, turnDur, width));
         if (view.selected === r.span.id) {
-          const insp = inspector(list, trace, now);
+          const insp = inspector(list, trace, now, width);
           if (insp) items.push(insp);
         }
       });
@@ -1803,7 +1968,7 @@ module.exports = plugin.defineWindow((ctx) => {
           );
       } else {
         const list = records(trace);
-        body.push(header(trace, entry, pal, duration, s));
+        body.push(header(trace, entry, pal, duration, s, innerW));
         if (entry.failed)
           body.push(
             ui.row(
@@ -1832,7 +1997,7 @@ module.exports = plugin.defineWindow((ctx) => {
             ),
           );
         body.push(...frise(trace, pal, innerW, now, list));
-        body.push(...ledger(list, trace, pal, now));
+        body.push(...ledger(list, trace, pal, now, innerW));
       }
       return ui.col(
         { key: "trajectoire-tab", w: "full", h: "full", pt: props.placement === "mobile" ? 0 : 6 },

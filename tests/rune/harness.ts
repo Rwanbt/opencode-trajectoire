@@ -140,6 +140,7 @@ export function mount(options: {
       },
       IsOpen: (id: string) => openDialog?.id === id,
     },
+    Images: { FromRgba: () => "img:blank" },
     I18n: { Number: (n: number) => `$${n.toFixed(3)}` },
     Theme: {
       Current: () => ({ id: options.theme ?? "dark" }),

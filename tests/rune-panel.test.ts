@@ -323,7 +323,7 @@ describe("Frieze zoom and navigation", () => {
     const before = byKey(m.panel(), "fr-c2").props.w as number;
     press(byKey(m.panel(), "zoom-in"));
     press(byKey(m.panel(), "zoom-in"));
-    expect(texts(byKey(m.panel(), "frise"))).toContain("glisser pour défiler");
+    expect(texts(byKey(m.panel(), "frise"))).toContain("glisser ou Maj + molette pour défiler");
     expect(byKey(m.panel(), "frise-overview")).toBeDefined();
     const zoomed = findAll(m.panel(), (n) => n.props.key === "fr-c2")[0];
     if (zoomed) expect(zoomed.props.w as number).toBeGreaterThan(before);
@@ -335,7 +335,7 @@ describe("Frieze zoom and navigation", () => {
     expect(texts(byKey(m.panel(), "sec-time"))).toContain("×1");
   });
 
-  it("pans by dragging the plot and the overview, clamped to the session", async () => {
+  it("pans by dragging the overview, clamped to the session", async () => {
     const m = await mounted();
     press(byKey(m.panel(), "zoom-in"));
     const drag = (k: string, e: object) =>
@@ -345,12 +345,6 @@ describe("Frieze zoom and navigation", () => {
     expect(byKey(m.panel(), "frise-window").props.pin).toMatchObject({
       left: Math.round(0.5 * track),
     });
-    drag("frise-plot", { phase: "down", fx: 0.5 });
-    drag("frise-plot", { phase: "move", fx: 0.9 });
-    drag("frise-plot", { phase: "up", fx: 0.9 });
-    expect((byKey(m.panel(), "frise-window").props.pin as { left: number }).left).toBeLessThan(
-      Math.round(0.5 * track),
-    );
     drag("frise-overview", { fx: -3 });
     expect(byKey(m.panel(), "frise-window").props.pin).toMatchObject({ left: 0 });
   });
@@ -382,6 +376,131 @@ describe("Frieze zoom and navigation", () => {
     (byKey(m.panel(), "fr-c2").props.onHover as (e: object) => void)({ entered: false });
     expect(byKey(m.panel(), "fr-c2").props.outline).toBeUndefined();
     expect(byKey(m.panel(), "fr-c1").props.opacity).toBeGreaterThan(0.5);
+  });
+});
+
+describe("Frieze pointer, wheel and touch", () => {
+  type Ev = Record<string, unknown>;
+  const layer = (m: Awaited<ReturnType<typeof mounted>>) => byKey(m.panel(), "frise-pointer");
+  const call = (m: Awaited<ReturnType<typeof mounted>>, handler: string, ev: Ev) =>
+    (layer(m).props[handler] as (e: Ev) => void)(ev);
+  const zoomText = (m: Awaited<ReturnType<typeof mounted>>) =>
+    texts(byKey(m.panel(), "sec-time")).find((x) => x.startsWith("×"));
+  const pan = (m: Awaited<ReturnType<typeof mounted>>) =>
+    (byKey(m.panel(), "frise-window")?.props.pin as { left: number } | undefined)?.left;
+  const center = (m: Awaited<ReturnType<typeof mounted>>, key: string) => {
+    // A bar's position inside the pointer layer, from the rendered widths.
+    const plot = byKey(m.panel(), "frise-plot");
+    let y = 0;
+    for (const lane of plot.children[0].children) {
+      const rows = lane.children[1].children;
+      for (const [i, row] of rows.entries()) {
+        let x = 50;
+        for (const cell of row.children) {
+          if (cell.props.key === key)
+            return { x: x + (cell.props.w as number) / 2, y: y + 2 + i * 10 + 5 };
+          x += cell.props.w as number;
+        }
+      }
+      y += Math.max(14, rows.length * 10 + 4);
+    }
+    throw new Error(`no ${key}`);
+  };
+
+  it("is a transparent surface over the plot", async () => {
+    const m = await mounted();
+    expect(layer(m).t).toBe("surface");
+    expect(layer(m).props).toMatchObject({
+      image: "img:blank",
+      pin: { left: 0, right: 0, top: 0, bottom: 0 },
+    });
+  });
+
+  it("zooms with Ctrl + wheel and trackpad pinch, anchored at the pointer", async () => {
+    const m = await mounted();
+    call(m, "onScroll", { dy: -120, ctrl: true, x: 60 });
+    expect(zoomText(m)).not.toBe("×1");
+    expect(pan(m) as number).toBeLessThan(20);
+    for (let i = 0; i < 20; i++) call(m, "onScroll", { dy: -10, precise: true, mod: true, x: 400 });
+    expect(pan(m) as number).toBeGreaterThan(100);
+    for (let i = 0; i < 80; i++) call(m, "onScroll", { dy: 40, ctrl: true, x: 200 });
+    expect(zoomText(m)).toBe("×1");
+  });
+
+  it("pans with a horizontal swipe, Shift + wheel, or a plain wheel once zoomed", async () => {
+    const m = await mounted();
+    call(m, "onScroll", { dy: 100, x: 200 });
+    expect(zoomText(m)).toBe("×1");
+    press(byKey(m.panel(), "zoom-in"));
+    press(byKey(m.panel(), "zoom-in"));
+    call(m, "onScroll", { dx: 80, dy: 2, precise: true });
+    const a = pan(m) as number;
+    expect(a).toBeGreaterThan(0);
+    call(m, "onScroll", { dy: 80, shift: true });
+    const b = pan(m) as number;
+    expect(b).toBeGreaterThan(a);
+    call(m, "onScroll", { dy: -80 });
+    expect(pan(m) as number).toBeLessThan(b);
+  });
+
+  it("drags to pan with a mouse, pen or finger, and taps to select", async () => {
+    const m = await mounted();
+    press(byKey(m.panel(), "zoom-in"));
+    press(byKey(m.panel(), "zoom-in"));
+    call(m, "onPointerDown", { x: 200, y: 20, buttons: 1 });
+    call(m, "onPointerMove", { x: 120, y: 20, buttons: 1 });
+    expect(layer(m).props.cursor).toBe("grabbing");
+    call(m, "onPointerUp", { x: 120, y: 20 });
+    expect(pan(m) as number).toBeGreaterThan(0);
+    expect(byKey(m.panel(), "inspector")).toBeUndefined();
+    press(byKey(m.panel(), "zoom-fit"));
+    const c2 = center(m, "fr-c2");
+    call(m, "onPointerDown", { ...c2, buttons: 1 });
+    call(m, "onPointerUp", c2);
+    expect(byKey(m.panel(), "rec-c2").props.selected).toBe(true);
+  });
+
+  it("highlights the bar under the pointer and reads it out under the plot", async () => {
+    const m = await mounted();
+    call(m, "onPointerMove", { ...center(m, "fr-c2"), buttons: 0 });
+    expect(byKey(m.panel(), "fr-c2").props.outline).toBe("text-chrome");
+    expect(layer(m).props.cursor).toBe("pointer");
+    expect(texts(byKey(m.panel(), "frise"))).toContain("bash · 4.0 s · +3.1 s");
+    (byKey(m.panel(), "frise-plot").props.onHover as (e: Ev) => void)({ entered: false });
+    expect(byKey(m.panel(), "fr-c2").props.outline).toBeUndefined();
+  });
+
+  it("double-click zooms in on empty space, Shift zooms out, and opens a bar's detail", async () => {
+    const m = await mounted();
+    const tap = (ev: Ev) => {
+      call(m, "onPointerDown", { ...ev, buttons: 1 });
+      call(m, "onPointerUp", ev);
+    };
+    tap({ x: 10, y: 5 });
+    tap({ x: 10, y: 5 });
+    expect(zoomText(m)).toBe("×2");
+    m.advance(1000);
+    tap({ x: 10, y: 5, shift: true });
+    tap({ x: 10, y: 5, shift: true });
+    expect(zoomText(m)).toBe("×1");
+    m.advance(1000);
+    const c2 = center(m, "fr-c2");
+    tap(c2);
+    tap(c2);
+    expect(m.openDialog).toEqual({ id: "detail", data: { id: "c2" } });
+  });
+
+  it("zooms with + and - and fits with 0 from the keyboard", async () => {
+    const m = await mounted();
+    const key = (k: string) =>
+      (byKey(m.panel(), "frise").props.onKey as (e: Ev) => void)({ keyName: k });
+    key("+");
+    key("=");
+    expect(zoomText(m)).toBe("×4");
+    key("-");
+    expect(zoomText(m)).toBe("×2");
+    key("0");
+    expect(zoomText(m)).toBe("×1");
   });
 });
 
